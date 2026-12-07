@@ -1,0 +1,20 @@
+# Changelog
+
+## v0.3.0
+
+### Fixed
+- **`lookup_dbsnp` dropped SNPs and mismatched allele frequencies.** Rows at the end of the dbSNP file, typically all of chr8 and chr9, were silently dropped. Most of the SNPs it did return carried another SNP's `ref_freq`/`alt_freq`. The cause was a pandas index misalignment after non-SNV rows were filtered out. The old `preprocess/preprocess_snp151.py` script had the same bug. **Regenerate any outputs made with v0.2.x**, plus anything downstream of them (e.g. `match_allele_frequency` results).
+- `match_allele_frequency`: bin sizes that don't divide 1 evenly (e.g. 0.03) silently left high-frequency target SNPs unmatched. Targets with a missing or out-of-range `ref_freq` now raise an error instead of being skipped.
+- `cleanup_snps`: the sequence window is now centered on the SNP. It was one base to the left, and odd window sizes rejected every SNP.
+- `ld_fetch`: an rsID unknown to Ensembl no longer aborts the whole run; it is skipped with a warning. Rate-limit (429) and server errors are retried with backoff.
+
+### Changed
+- `match_allele_frequency` bins by **minor allele frequency** by default. Use `--match_on ref_freq` for the old behavior; with the same `--random_seed` it reproduces old samples exactly.
+- `ld_fetch` output includes the lead (input) rsIDs. Use `--exclude_lead` for the old behavior. Output is now sorted.
+- `lookup_dbsnp`: rsIDs are matched exactly, and blank input lines are ignored. `--tmp` is now a directory for the temporary rsID file.
+- `preprocess/preprocess_snp151.py` is now the installed `preprocess_snp151` command, with `--dbsnp`/`--output` arguments. It needs `gzip` and `awk` instead of `pigz`, and uses much less memory.
+- The Python package is now `var_utils` (it was `src`). Command names are unchanged.
+- Requires Python ≥ 3.10.
+
+### Added
+- Test suite (pytest), lint/format config (ruff), and GitHub Actions CI on Python 3.10–3.14.

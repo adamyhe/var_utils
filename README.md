@@ -5,7 +5,8 @@ A collection of small command line tools for handling genetic variants.
 ## Installation
 
 ```bash
-pip install git+https://github.com/adamyhe/var_utils.git
+pip install git+https://github.com/adamyhe/var_utils.git            # latest
+pip install git+https://github.com/adamyhe/var_utils.git@v0.3.0     # a specific release
 ```
 
 ## ld_fetch
