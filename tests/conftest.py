@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from var_utils import dbsnp
+from var_utils import snp151
 
 
 def snp151_row(
@@ -20,22 +20,22 @@ def snp151_row(
     freq_count=2,
 ):
     """One raw UCSC snp151 line (tab-separated, no newline)."""
-    row = [""] * dbsnp.N_COLUMNS
+    row = [""] * snp151.N_COLUMNS
     row[0] = "585"
-    row[dbsnp.CHROM] = chrom
-    row[dbsnp.CHROM_START] = str(pos)
+    row[snp151.CHROM] = chrom
+    row[snp151.CHROM_START] = str(pos)
     row[3] = str(pos + 1)
-    row[dbsnp.NAME] = rsid
+    row[snp151.NAME] = rsid
     row[5] = "0"
-    row[dbsnp.STRAND] = strand
-    row[dbsnp.REF_NCBI] = ref
+    row[snp151.STRAND] = strand
+    row[snp151.REF_NCBI] = ref
     row[8] = ref
     row[9] = "/".join(a for a in alleles.split(",") if a)
-    row[dbsnp.CLASS] = cls
-    row[dbsnp.EXCEPTIONS] = exceptions
-    row[dbsnp.ALLELE_FREQ_COUNT] = str(freq_count)
-    row[dbsnp.ALLELES] = alleles
-    row[dbsnp.ALLELE_FREQS] = freqs
+    row[snp151.CLASS] = cls
+    row[snp151.EXCEPTIONS] = exceptions
+    row[snp151.ALLELE_FREQ_COUNT] = str(freq_count)
+    row[snp151.ALLELES] = alleles
+    row[snp151.ALLELE_FREQS] = freqs
     return "\t".join(row)
 
 

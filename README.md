@@ -23,24 +23,30 @@ The output includes the input (lead) rsIDs as well as the variants in LD with th
 
 ## lookup_dbsnp
 
-This tool looks up coordinates, alleles, and allele frequency data for a given list of rsIDs, from either a UCSC dbSNP table (e.g., https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/snp151.txt.gz) or an NCBI dbSNP VCF (e.g., b157: https://ftp.ncbi.nlm.nih.gov/snp/archive/b157/VCF/GCF_000001405.40.gz).
+This tool looks up coordinates, alleles, and allele frequency data for a given list of rsIDs, from either an NCBI dbSNP VCF (e.g., b157: https://ftp.ncbi.nlm.nih.gov/snp/archive/b157/VCF/GCF_000001405.40.gz) or, legacy, a UCSC dbSNP table (e.g., https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/snp151.txt.gz).
 
 ```bash
 lookup_dbsnp -h
-# UCSC snp151 table
-lookup_dbsnp --input rsids.txt --dbsnp snp151.txt.gz --output snp_data.tsv.gz [--dropped dropped.tsv --tmp tmp_dir/ --verbose]
 # NCBI dbSNP VCF (UCSC chromosome names), optionally with an rsidx index
 lookup_dbsnp --input rsids.txt --vcf dbsnp_UCSCchr.vcf.gz --output snp_data.tsv.gz [--index dbsnp.rsidx.db --freq_source 1000Genomes --biallelic_tolerance 0.001 --dropped dropped.tsv]
+# UCSC snp151 table (legacy)
+lookup_dbsnp --input rsids.txt --dbsnp snp151.txt.gz --output snp_data.tsv.gz [--dropped dropped.tsv --tmp tmp_dir/ --verbose]
 ```
 
-Only biallelic SNPs on autosomes are reported, using the same filters as `preprocess_snp151`. The number of input rsIDs that were not reported, and why, is printed as a warning; `--dropped` writes each one with its reason (`not_snv`, `not_autosomal`, `ref_allele_mismatch`, `no_frequencies`, `not_biallelic`, `ref_not_in_alleles`, `not_in_dbsnp`). rsIDs that are `not_in_dbsnp` are often older IDs that were merged into another rsID. `pos` is 0-based in both modes. Requires `zgrep` on your PATH.
+Only biallelic SNPs on autosomes are reported, using the same filters as `preprocess_dbsnp_vcf` (VCF mode) or `preprocess_snp151` (snp151 mode). The number of input rsIDs that were not reported, and why, is printed as a warning; `--dropped` writes each one with its reason (`not_snv`, `not_autosomal`, `ref_allele_mismatch`, `no_frequencies`, `not_biallelic`, `ref_not_in_alleles`, `not_in_dbsnp`). rsIDs that are `not_in_dbsnp` are often older IDs that were merged into another rsID. `pos` is 0-based in both modes. Requires `zgrep` on your PATH.
 
-**VCF mode.** NCBI's VCFs use RefSeq chromosome names (`NC_000001.11`); rename them to UCSC style first, with a map built from the NCBI assembly report (columns 7 and 10):
+**VCF mode.** NCBI's VCFs use RefSeq chromosome names (`NC_000001.11`); rename them to UCSC style first, with a map built from the NCBI assembly report (columns 7 and 10; the report has Windows line endings):
 
 ```bash
-bcftools annotate --rename-chrs RefSeq2UCSC.txt -Oz -o dbsnp_UCSCchr.vcf.gz GCF_000001405.40.gz
+wget -qO- https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/405/GCF_000001405.40_GRCh38.p14/GCF_000001405.40_GRCh38.p14_assembly_report.txt \
+    | tr -d '\r' | awk -F'\t' '!/^#/ && $7 != "na" && $10 != "na" {print $7 "\t" $10}' > RefSeq2UCSC.txt
+gzip -dc GCF_000001405.40.gz \
+    | awk -F'\t' -v OFS='\t' 'NR == FNR {map[$1] = $2; next} /^#/ {print; next} {if ($1 in map) $1 = map[$1]; print}' RefSeq2UCSC.txt - \
+    | bgzip > dbsnp_UCSCchr.vcf.gz
 tabix -p vcf dbsnp_UCSCchr.vcf.gz
 ```
+
+Don't use `bcftools annotate --rename-chrs`: b157's header has no `##contig` lines, which bcftools requires, and bcftools blanks `INFO/RS` for rsIDs above 2^31 - 1.
 
 Allele frequencies come from one study in the VCF's `INFO/FREQ` field, chosen with `--freq_source` (default `1000Genomes`, the closest to snp151; others include `GnomAD`, `TOPMED` and `dbGaP_PopFreq` (ALFA)). SNPs without frequencies from that study are reported as `no_frequencies`. VCF alleles are always on the + strand, so `strand` is `+`, and strand-ambiguous (A/T, C/G) SNPs can't get reversed frequencies the way they occasionally do in snp151.
 
@@ -66,9 +72,9 @@ match_allele_frequency -h
 match_allele_frequency --df_target target_snps.tsv --df_background background_snps.tsv --output matched_snps.tsv [--frequency_bin_size 0.01 --match_on maf --ratio 1 --random_seed 47 --verbose]
 ```
 
-## preprocess_snp151
+## preprocess_snp151 (legacy)
 
-This tool converts a full UCSC dbSNP table into a genome-wide table of biallelic autosomal SNPs with allele frequencies (same columns as `lookup_dbsnp` output), for use as the background set in `match_allele_frequency`. Requires `gzip` and `awk` on your PATH.
+This tool converts a full UCSC dbSNP table into a genome-wide table of biallelic autosomal SNPs with allele frequencies (same columns as `lookup_dbsnp` output), for use as the background set in `match_allele_frequency`. Requires `gzip` (or `pigz`) and `awk` on your PATH.
 
 ```bash
 preprocess_snp151 -h

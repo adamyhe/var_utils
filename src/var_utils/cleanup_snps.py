@@ -7,14 +7,13 @@ lookup_dbsnp). Excludes all SNPs that contain non-ACGT characters nearby
 (default = 2114 bases).
 """
 
-import argparse
 import logging
 
 import pandas as pd
 import pyfastx
 import tqdm
 
-from var_utils._utils import setup_logging
+from var_utils._utils import cli_parser, setup_logging
 
 logger = logging.getLogger(__name__)
 
@@ -75,26 +74,20 @@ def filter_clean_snps(
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter
-    )
+    parser = cli_parser(__doc__)
     parser.add_argument(
         "-i",
         "--input",
-        type=str,
         required=True,
         help="Input SNPs tsv. Required columns: chrom, pos",
     )
-    parser.add_argument("-f", "--fasta", type=str, required=True)
-    parser.add_argument("-o", "--output", type=str, required=True)
+    parser.add_argument("-f", "--fasta", required=True)
+    parser.add_argument("-o", "--output", required=True)
     parser.add_argument(
         "-w", "--in_window", type=int, default=2114, help="Window size to check"
     )
     parser.add_argument(
-        "-a", "--allowed_chars", type=str, default="ACGT", help="Allowed characters"
-    )
-    parser.add_argument(
-        "-v", "--verbose", action="store_true", help="Whether to print progress bar"
+        "-a", "--allowed_chars", default="ACGT", help="Allowed characters"
     )
     args = parser.parse_args(argv)
     setup_logging(args.verbose)

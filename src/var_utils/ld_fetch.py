@@ -6,7 +6,6 @@ A short script that uses the Ensembl REST API to fetch variants in LD with a pro
 list of variants.
 """
 
-import argparse
 import concurrent.futures
 import itertools
 import json
@@ -19,7 +18,7 @@ import tqdm
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from var_utils._utils import read_rsids, setup_logging
+from var_utils._utils import cli_parser, read_rsids, setup_logging
 
 logger = logging.getLogger(__name__)
 
@@ -182,34 +181,27 @@ def caller(
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter
-    )
+    parser = cli_parser(__doc__)
     parser.add_argument(
         "-i",
         "--input",
-        type=str,
         required=True,
         help="Text file with rsIDs to calculate LD on",
     )
     parser.add_argument(
         "-o",
         "--output",
-        type=str,
         required=True,
         help="Output file to save LD variants",
     )
     parser.add_argument(
         "-a",
         "--haplotype",
-        type=str,
         default=None,
         help="Output file to save haplotypes to "
         "(json with lead variant as key and list of LD variants as value)",
     )
-    parser.add_argument(
-        "-p", "--pop", type=str, default="CEU", help="Population to calculate LD"
-    )
+    parser.add_argument("-p", "--pop", default="CEU", help="Population to calculate LD")
     parser.add_argument(
         "-t", "--threshold", type=float, default=0.8, help="Threshold for LD"
     )
@@ -232,14 +224,10 @@ def main(argv=None):
     parser.add_argument(
         "-f",
         "--failed",
-        type=str,
         default=None,
         help="Where to list input rsIDs whose request failed after retries "
         "(default: <output>.failed.txt, written only if any failed). Rerun "
         "with this file as --input to fetch them.",
-    )
-    parser.add_argument(
-        "-v", "--verbose", action="store_true", help="print progress bar"
     )
     args = parser.parse_args(argv)
     setup_logging(args.verbose)
