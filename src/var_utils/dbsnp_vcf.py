@@ -31,11 +31,11 @@ import pandas as pd
 from var_utils.dbsnp import AUTOSOME_PATTERN, OUTPUT_COLUMNS, empty_output, zgrep_words
 
 DEFAULT_FREQ_SOURCE = "1000Genomes"
-# Largest total frequency allowed for alleles other than the two kept ones
-# (1e-4 is what snp151 parsing uses). Studies with many samples report rare
-# third alleles, e.g. b156's 1000Genomes (30x, 3,202 samples) at 2/6404 =
-# 0.0003, so a looser value keeps more SNPs.
-DEFAULT_BIALLELIC_TOLERANCE = 1e-4
+# Largest total frequency allowed for alleles other than the two kept ones.
+# Looser than snp151 parsing (1e-4) because studies with many samples report
+# rare third alleles, e.g. b156's 1000Genomes (30x, 3,202 samples) at 2/6404 =
+# 0.0003. With 0.001, VCF mode keeps nearly all SNPs snp151 mode keeps.
+DEFAULT_BIALLELIC_TOLERANCE = 1e-3
 
 # VCF columns read (0-based) and the names used for them
 VCF_COLUMNS = {0: "chrom", 1: "pos", 2: "id", 3: "ref", 4: "alt", 7: "info"}

@@ -117,9 +117,8 @@ def main(argv=None):
         type=float,
         default=dbsnp_vcf.DEFAULT_BIALLELIC_TOLERANCE,
         help="Largest total frequency allowed for alleles other than REF and ALT. "
-        "Large studies report rare third alleles (e.g. 2/6404 = 0.0003 in "
-        "1000Genomes 30x), so a looser value (e.g. 0.001) keeps more SNPs. "
-        "Only with --vcf.",
+        "Looser than snp151 mode (1e-4) because large studies report rare third "
+        "alleles (e.g. 2/6404 = 0.0003 in 1000Genomes 30x). Only with --vcf.",
     )
     parser.add_argument(
         "-o", "--output", type=str, required=True, help="Output file path."

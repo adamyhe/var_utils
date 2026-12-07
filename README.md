@@ -30,7 +30,7 @@ lookup_dbsnp -h
 # UCSC snp151 table
 lookup_dbsnp --input rsids.txt --dbsnp snp151.txt.gz --output snp_data.tsv.gz [--dropped dropped.tsv --tmp tmp_dir/ --verbose]
 # NCBI dbSNP VCF (UCSC chromosome names), optionally with an rsidx index
-lookup_dbsnp --input rsids.txt --vcf dbsnp_UCSCchr.vcf.gz --output snp_data.tsv.gz [--index dbsnp.rsidx.db --freq_source 1000Genomes --biallelic_tolerance 1e-4 --dropped dropped.tsv]
+lookup_dbsnp --input rsids.txt --vcf dbsnp_UCSCchr.vcf.gz --output snp_data.tsv.gz [--index dbsnp.rsidx.db --freq_source 1000Genomes --biallelic_tolerance 0.001 --dropped dropped.tsv]
 ```
 
 Only biallelic SNPs on autosomes are reported, using the same filters as `preprocess_snp151`. The number of input rsIDs that were not reported, and why, is printed as a warning; `--dropped` writes each one with its reason (`not_snv`, `not_autosomal`, `ref_allele_mismatch`, `no_frequencies`, `not_biallelic`, `ref_not_in_alleles`, `not_in_dbsnp`). rsIDs that are `not_in_dbsnp` are often older IDs that were merged into another rsID. `pos` is 0-based in both modes. Requires `zgrep` on your PATH.
@@ -44,7 +44,7 @@ tabix -p vcf dbsnp_UCSCchr.vcf.gz
 
 Allele frequencies come from one study in the VCF's `INFO/FREQ` field, chosen with `--freq_source` (default `1000Genomes`, the closest to snp151; others include `GnomAD`, `TOPMED` and `dbGaP_PopFreq` (ALFA)). SNPs without frequencies from that study are reported as `no_frequencies`. VCF alleles are always on the + strand, so `strand` is `+`, and strand-ambiguous (A/T, C/G) SNPs can't get reversed frequencies the way they occasionally do in snp151.
 
-In b156/b157, `1000Genomes` is the high-coverage release (3,202 samples), which reports many rare third alleles (e.g. 2/6404 = 0.0003). With the default `--biallelic_tolerance 1e-4` (the snp151 rule), about 2% of SNPs that are biallelic in snp151 are dropped as `not_biallelic`; `--biallelic_tolerance 0.001` keeps nearly all of them.
+In b156/b157, `1000Genomes` is the high-coverage release (3,202 samples), which reports many rare third alleles (e.g. 2/6404 = 0.0003). So VCF mode allows other alleles a total frequency of up to 0.001 (`--biallelic_tolerance`), instead of snp151 mode's 1e-4; with 1e-4, about 2% of SNPs that are biallelic in snp151 would be dropped as `not_biallelic`.
 
 Without `--index`, the whole VCF (~30 GB) is scanned with `zgrep`. For repeated lookups, build an [rsidx](https://github.com/bioforensics/rsidx) index once (`rsidx index dbsnp_UCSCchr.vcf.gz dbsnp.rsidx.db`; available from bioconda) and pass it with `--index`. Records are then fetched with `tabix` (needs `tabix` on your PATH). rsidx stores one position per rsID, the first one in the VCF, which is the primary-assembly position for rsIDs that also map to alt contigs.
 

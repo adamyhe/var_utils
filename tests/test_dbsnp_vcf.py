@@ -67,10 +67,14 @@ def test_biallelic_tolerance(make_vcf_row):
     row = make_vcf_row(
         "rs1", ref="T", alt="C,G", freq="1000Genomes:0.3741,0.6255,0.0003123"
     )
-    _, reason = parse([row])
-    assert reason[0] == "not_biallelic"
-    out, _ = parse([row], biallelic_tolerance=1e-3)
+    out, _ = parse([row])  # default 0.001
     assert (out.alt[0], out.alt_freq[0], out.ref_freq[0]) == ("C", 0.6255, 0.3741)
+    _, reason = parse([row], biallelic_tolerance=1e-4)  # snp151 mode's rule
+    assert reason[0] == "not_biallelic"
+    _, reason = parse(
+        [make_vcf_row("rs2", ref="T", alt="C,G", freq="1000Genomes:0.37,0.628,0.002")]
+    )
+    assert reason[0] == "not_biallelic"
 
 
 def test_drop_reasons(make_vcf_row):
