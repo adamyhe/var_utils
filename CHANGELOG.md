@@ -24,5 +24,8 @@
 - Requires Python ≥ 3.10.
 - The build backend is now hatchling (was setuptools). `MANIFEST.in` is replaced by `[tool.hatch.build.targets.sdist]` in `pyproject.toml`; the sdist still includes the tests.
 
+- The distribution is renamed **`variant-utils`** (was `var_utils`) and published on PyPI: `pip install variant-utils`. The import name (`var_utils`) and command names are unchanged. If you have v0.2.x installed from git, run `pip uninstall var_utils` first.
+
 ### Added
 - Test suite (pytest), lint/format config (ruff), and GitHub Actions CI on Python 3.10–3.14.
+- A GitHub Actions workflow that publishes to PyPI when a GitHub release is published, using trusted publishing.

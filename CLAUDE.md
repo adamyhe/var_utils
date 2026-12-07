@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Small CLI tools for handling human genetic variants (SNPs). The package is `var_utils` (src layout: `src/var_utils/`). Each tool is a module with importable core functions plus a `main(argv=None)` CLI, registered under `[project.scripts]` in `pyproject.toml`.
+Small CLI tools for handling human genetic variants (SNPs). The PyPI distribution is `variant-utils`, but the import package is `var_utils` (src layout: `src/var_utils/`). `importlib.metadata` lookups must use the distribution name (see `__init__.py`). Releases go to PyPI through `.github/workflows/publish.yml` when a GitHub release `vX.Y.Z` is published; the tag must match `pyproject.toml`'s version. Each tool is a module with importable core functions plus a `main(argv=None)` CLI, registered under `[project.scripts]` in `pyproject.toml`.
 
 ## Commands
 
