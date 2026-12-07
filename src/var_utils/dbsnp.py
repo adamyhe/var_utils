@@ -212,17 +212,21 @@ def parse_snp151_with_reasons(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series
 
 
 def summarize_dropped(
-    rsids: Iterable[str], raw: pd.DataFrame, reason: pd.Series
+    rsids: Iterable[str], raw, reason: pd.Series, reasons=DROP_REASONS
 ) -> pd.DataFrame:
     """One row per requested rsID that produced no output, with the reason.
 
-    ``raw`` and ``reason`` are the input and second output of
-    ``parse_snp151_with_reasons``. An rsID with several rows (e.g. on a
-    chromosome and an alt contig) gets the reason of the row that passed the
-    most checks. rsIDs with no row at all get ``NOT_IN_DBSNP``.
+    ``raw`` is the raw rows' rsIDs (a Series), or the raw snp151 frame, and
+    ``reason`` the matching per-row reasons, as returned by
+    ``parse_snp151_with_reasons`` (or ``dbsnp_vcf.parse_dbsnp_vcf_with_reasons``,
+    passing its ``DROP_REASONS`` as ``reasons``). An rsID with several rows
+    (e.g. on a chromosome and an alt contig) gets the reason of the row that
+    passed the most checks, i.e. the latest in ``reasons``. rsIDs with no row
+    at all get ``NOT_IN_DBSNP``.
     """
-    rank = {r: i for i, r in enumerate(DROP_REASONS)}
-    per_row = pd.DataFrame({"rsid": raw[NAME].to_numpy(), "reason": reason.to_numpy()})
+    row_rsids = raw[NAME] if isinstance(raw, pd.DataFrame) else raw
+    rank = {r: i for i, r in enumerate(reasons)}
+    per_row = pd.DataFrame({"rsid": row_rsids.to_numpy(), "reason": reason.to_numpy()})
     kept = set(per_row.loc[per_row["reason"].isna(), "rsid"])
     dropped = per_row[per_row["reason"].notna() & ~per_row["rsid"].isin(kept)].copy()
     dropped["rank"] = dropped["reason"].map(rank)
@@ -245,18 +249,25 @@ def grep_rsids(rsids: Iterable[str], dbsnp_path: str, tmp_dir=None) -> pd.DataFr
     rsids = [r for r in dict.fromkeys(rsids) if r]
     if not rsids:
         return empty_raw()
+    df = zgrep_words(rsids, dbsnp_path, read_snp151, tmp_dir=tmp_dir)
+    return df[df[NAME].isin(set(rsids))].reset_index(drop=True)
 
+
+def zgrep_words(words: list[str], path: str, parse, tmp_dir=None):
+    """Run ``zgrep -wFf`` for ``words`` over gzipped ``path`` and return
+    ``parse(stdout)``. Matches are whole-word anywhere in the line, so callers
+    should filter the parsed rows to exact matches.
+    """
     with tempfile.NamedTemporaryFile(
         "w", suffix=".txt", prefix="var_utils_rsids_", dir=tmp_dir, delete=False
     ) as f:
-        f.write("\n".join(rsids) + "\n")
+        f.write("\n".join(words) + "\n")
         pattern_file = f.name
     try:
         proc = subprocess.Popen(
-            ["zgrep", "-wFf", pattern_file, dbsnp_path],
-            stdout=subprocess.PIPE,
+            ["zgrep", "-wFf", pattern_file, path], stdout=subprocess.PIPE
         )
-        df = read_snp151(proc.stdout)
+        result = parse(proc.stdout)
         proc.stdout.close()
         returncode = proc.wait()
     finally:
@@ -264,4 +275,4 @@ def grep_rsids(rsids: Iterable[str], dbsnp_path: str, tmp_dir=None) -> pd.DataFr
     # grep exits 1 when nothing matched; anything higher is an error
     if returncode > 1:
         raise RuntimeError(f"zgrep failed with exit code {returncode}")
-    return df[df[NAME].isin(set(rsids))].reset_index(drop=True)
+    return result

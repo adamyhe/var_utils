@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `lookup_dbsnp --vcf`: look up rsIDs in an NCBI dbSNP VCF (e.g. b156/b157, with UCSC chromosome names) instead of the UCSC snp151 table. Frequencies come from one `INFO/FREQ` study (`--freq_source`, default `1000Genomes`). With `--index`, records are fetched through an rsidx index and `tabix` instead of scanning the whole VCF. Output columns, filters and `--dropped` reasons match snp151 mode; `--biallelic_tolerance` sets how much frequency other alleles may have (default 1e-4, as in snp151 mode).
+
 ## v0.3.0
 
 ### Fixed

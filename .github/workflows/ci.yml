@@ -29,5 +29,6 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
+      - run: sudo apt-get update && sudo apt-get install -y tabix
       - run: pip install -e '.[dev]'
       - run: pytest
