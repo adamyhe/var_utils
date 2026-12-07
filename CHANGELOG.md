@@ -22,6 +22,7 @@
 - `preprocess/preprocess_snp151.py` is now the installed `preprocess_snp151` command, with `--dbsnp`/`--output` arguments. It needs `gzip` and `awk` instead of `pigz`, and uses much less memory.
 - The Python package is now `var_utils` (it was `src`). Command names are unchanged.
 - Requires Python ≥ 3.10.
+- The build backend is now hatchling (was setuptools). `MANIFEST.in` is replaced by `[tool.hatch.build.targets.sdist]` in `pyproject.toml`; the sdist still includes the tests.
 
 ### Added
 - Test suite (pytest), lint/format config (ruff), and GitHub Actions CI on Python 3.10–3.14.

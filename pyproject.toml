@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=61"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
 [project]
 name = "var_utils"
@@ -23,8 +23,11 @@ cleanup_snps = "var_utils.cleanup_snps:main"
 match_allele_frequency = "var_utils.match_allele_frequency:main"
 preprocess_snp151 = "var_utils.preprocess_snp151:main"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.hatch.build.targets.wheel]
+packages = ["src/var_utils"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/var_utils", "tests", "CHANGELOG.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
