@@ -37,3 +37,10 @@ def test_preprocess_snp151_cli(make_row, write_snp151, tmp_path):
     df = pd.read_csv(out, sep="\t")
     assert df["rsid"].tolist() == ["rs1", "rs6"]
     assert df["ref_freq"].tolist() == [0.7, 0.9]
+
+
+def test_preprocess_parses_in_chunks(make_row, write_snp151):
+    db = write_snp151([make_row(f"rs{i}", pos=i) for i in range(7)])
+    out = preprocess_snp151.preprocess_snp151(db, chunksize=2)
+    assert out["rsid"].tolist() == [f"rs{i}" for i in range(7)]
+    assert out.index.tolist() == list(range(7))

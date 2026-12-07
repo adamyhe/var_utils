@@ -28,17 +28,25 @@ def filter_clean_snps(
 ) -> pd.DataFrame:
     """Keep SNPs whose ``window``-bp context in ``fasta`` is entirely ``allowed_chars``.
 
-    ``snps`` needs columns ``chrom`` and ``pos``; ``fasta`` is a path or a
-    ``pyfastx.Fasta``. Returns the kept rows, sorted by (chrom, pos).
+    ``snps`` needs columns ``chrom`` and ``pos`` (0-based, as from lookup_dbsnp).
+    The window is ``chrom_seq[s : s + window]`` with ``s = pos - window // 2``,
+    so the SNP sits at offset ``window // 2`` (the usual centered model input).
+    ``fasta`` is a path or a ``pyfastx.Fasta``. Returns the kept rows, sorted by
+    (chrom, pos).
     """
     if not isinstance(fasta, pyfastx.Fasta):
         fasta = pyfastx.Fasta(fasta)
     snps = snps.sort_values(["chrom", "pos"])
     keep = []
     for row in tqdm.tqdm(snps.itertuples(), total=snps.shape[0], disable=not verbose):
-        start = max(0, int(row.pos) - window // 2)
-        end = int(row.pos) + window // 2 - 1  # pyfastx includes the end
-        seq = fasta.fetch(str(row.chrom), (start, end))
+        # 0-based half-open window [start, start + window) with the SNP at
+        # offset window // 2, i.e. seq[pos - window // 2 : pos + window // 2]
+        start = int(row.pos) - window // 2
+        if start < 0:
+            keep.append(False)
+            continue
+        # pyfastx takes 1-based inclusive coordinates
+        seq = fasta.fetch(str(row.chrom), (start + 1, start + window))
         keep.append(is_clean(seq, window, allowed_chars))
     return snps[keep].reset_index(drop=True)
 

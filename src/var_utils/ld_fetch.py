@@ -11,15 +11,41 @@ import concurrent.futures
 import itertools
 import json
 import logging
+import threading
 
 import requests
 import tqdm
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 from var_utils._utils import read_rsids, setup_logging
 
 logger = logging.getLogger(__name__)
 
 ENSEMBL_SERVER = "https://rest.ensembl.org"
+
+_local = threading.local()
+
+
+def _session() -> requests.Session:
+    """A per-thread session that reuses connections and retries transient errors.
+
+    Ensembl allows ~15 requests/second and answers 429 (honoring Retry-After)
+    when that is exceeded; 5xx errors are also retried with backoff.
+    """
+    if not hasattr(_local, "session"):
+        retry = Retry(
+            total=8,
+            backoff_factor=1,
+            status_forcelist=[429, 500, 502, 503, 504],
+            allowed_methods=["GET"],
+            respect_retry_after_header=True,
+            raise_on_status=False,  # return the last response; raised below
+        )
+        session = requests.Session()
+        session.mount("https://", HTTPAdapter(max_retries=retry))
+        _local.session = session
+    return _local.session
 
 
 def rest_api_call(
@@ -48,20 +74,30 @@ def rest_api_call(
     list
         List of variant IDs in LD with ``var``
 
+    Variants Ensembl doesn't know (HTTP 400) are logged and give an empty
+    list, so one bad rsID doesn't abort a whole run.
+
     Raises
     ------
     requests.HTTPError
-        If the API returns an error status.
+        If the API returns any other error status (after retries).
     """
     ext = (
         f"/ld/human/{var}/1000GENOMES:phase_3:{pop}"
         f"?{metric}={threshold};window_size={wsize}"
     )
-    r = requests.get(
+    r = _session().get(
         ENSEMBL_SERVER + ext,
         headers={"Content-Type": "application/json"},
         timeout=timeout,
     )
+    if r.status_code == 400:
+        try:
+            msg = r.json().get("error", r.text)
+        except ValueError:
+            msg = r.text
+        logger.warning(f"Skipping {var}: {msg}")
+        return []
     r.raise_for_status()
     return [d["variation2"] for d in r.json()]
 

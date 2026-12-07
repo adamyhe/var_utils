@@ -43,3 +43,34 @@ def test_cleanup_snps_cli(fasta, tmp_path, capsys):
     cleanup_snps.main(["-i", str(inp), "-f", fasta, "-o", str(out), "-w", "10"])
     assert pd.read_csv(out, sep="\t")["pos"].tolist() == [10]
     assert "Filtered out 1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("window", [10, 11])
+def test_window_is_centered_on_snp(tmp_path, window):
+    """The window is chrom_seq[pos - window//2 : pos - window//2 + window]
+    (pos 0-based), so the SNP is at offset window // 2."""
+    seq = "A" * 50
+    path = tmp_path / "g.fa"
+    pos = 20
+    # Ns just outside the window on both sides keep it; one base further in drops it
+    s = pos - window // 2
+    for n_at, kept in [
+        (s - 1, True),
+        (s + window, True),
+        (s, False),
+        (s + window - 1, False),
+    ]:
+        g = seq[:n_at] + "N" + seq[n_at + 1 :]
+        path.write_text(f">chr1\n{g}\n")
+        for idx in tmp_path.glob("g.fa.fxi"):
+            idx.unlink()
+        out = cleanup_snps.filter_clean_snps(
+            pd.DataFrame({"chrom": ["chr1"], "pos": [pos]}), str(path), window=window
+        )
+        assert (len(out) == 1) is kept, (n_at, kept)
+
+
+def test_window_before_chromosome_start(fasta):
+    snps = pd.DataFrame({"chrom": ["chr2", "chr2"], "pos": [4, 5]})
+    out = cleanup_snps.filter_clean_snps(snps, fasta, window=10)
+    assert out["pos"].tolist() == [5]

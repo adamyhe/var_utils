@@ -2,7 +2,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from var_utils.match_allele_frequency import main, match_allele_frequency
+from var_utils.match_allele_frequency import (
+    frequency_bins,
+    main,
+    match_allele_frequency,
+)
 
 
 @pytest.fixture
@@ -89,3 +93,29 @@ def test_cli(target, background, tmp_path):
     background.to_csv(b, sep="\t", index=False)
     main(["-t", str(t), "-b", str(b), "-o", str(o), "-f", "0.1", "-s", "3"])
     assert len(pd.read_csv(o, sep="\t")) == len(target)
+
+
+@pytest.mark.parametrize("size", [0.01, 0.03, 0.07, 0.1, 0.3])
+def test_frequency_bins_cover_zero_to_one(size):
+    bins = frequency_bins(size)
+    assert bins[0] == 0 and bins[-1] == 1.0
+    widths = np.diff(bins)
+    np.testing.assert_allclose(widths[:-1], size)  # equal bins...
+    assert size * 1e-6 < widths[-1] <= size + 1e-12  # ...last may be narrower
+
+
+def test_bin_size_not_dividing_one_keeps_high_freq_targets(target, background):
+    """Regression: with bin size 0.03 the last edge was 0.99, so targets with
+    ref_freq > 0.99 were silently left unmatched."""
+    target = target.assign(ref_freq=[0.05, 0.5, 0.995, 1.0])
+    background = background.assign(
+        ref_freq=list(background["ref_freq"].iloc[:-20]) + [0.999] * 20
+    )
+    out = match_allele_frequency(target, background, 0.03, random_state=0)
+    assert len(out) == len(target)
+
+
+def test_missing_target_frequency_raises(target, background):
+    target = target.assign(ref_freq=[0.1, np.nan, 0.5, 0.9])
+    with pytest.raises(ValueError, match="1 target SNPs have a missing ref_freq"):
+        match_allele_frequency(target, background, 0.1)

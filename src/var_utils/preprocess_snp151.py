@@ -30,18 +30,20 @@ def filter_snp151(df: pd.DataFrame) -> pd.DataFrame:
     return parse_snp151(df[has_two_alleles])
 
 
-def preprocess_snp151(dbsnp_path: str) -> pd.DataFrame:
+def preprocess_snp151(dbsnp_path: str, chunksize: int = 1_000_000) -> pd.DataFrame:
     gunzip = subprocess.Popen(["gzip", "-dc", dbsnp_path], stdout=subprocess.PIPE)
     awk = subprocess.Popen(
         ["awk", "-F", "\t", AWK_FILTER], stdin=gunzip.stdout, stdout=subprocess.PIPE
     )
     gunzip.stdout.close()  # let gzip get SIGPIPE if awk exits early
-    df = read_snp151(awk.stdout)
+    # Parse in chunks so only the (much smaller) parsed output is held in memory
+    chunks = read_snp151(awk.stdout, chunksize=chunksize)
+    out = pd.concat([filter_snp151(c) for c in chunks], ignore_index=True)
     awk.stdout.close()
     for name, proc in (("awk", awk), ("gzip", gunzip)):
         if proc.wait() != 0:
             raise RuntimeError(f"{name} failed with exit code {proc.returncode}")
-    return filter_snp151(df)
+    return out
 
 
 def main(argv=None):

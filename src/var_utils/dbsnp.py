@@ -4,6 +4,7 @@ See https://genome.ucsc.edu/cgi-bin/hgTables (table schema for snp151). The
 table has no header, so columns are addressed by position.
 """
 
+import csv
 import os
 import subprocess
 import tempfile
@@ -41,21 +42,48 @@ OUTPUT_COLUMNS = [
 
 AUTOSOME_PATTERN = r"^chr[0-9]+$"
 
+# Only these columns are read; the rest (e.g. submitters) are large and unused
+USED_COLUMNS = [
+    CHROM,
+    CHROM_START,
+    NAME,
+    STRAND,
+    REF_NCBI,
+    CLASS,
+    ALLELES,
+    ALLELE_FREQS,
+]
+
 
 def empty_output() -> pd.DataFrame:
     """An empty frame with the standard output columns."""
     return pd.DataFrame(columns=OUTPUT_COLUMNS)
 
 
-def read_snp151(source, **kwargs) -> pd.DataFrame:
-    """Read a (possibly pre-filtered) headerless snp151 table.
+def empty_raw() -> pd.DataFrame:
+    """An empty frame shaped like the output of ``read_snp151``."""
+    return pd.DataFrame({c: pd.Series(dtype=object) for c in USED_COLUMNS})
 
-    Returns an empty frame instead of raising if ``source`` has no rows.
+
+def read_snp151(source, chunksize=None):
+    """Read the columns in ``USED_COLUMNS`` from a headerless snp151 table.
+
+    Column labels are the original 0-based column indices. With ``chunksize``,
+    returns an iterator of DataFrames. An empty ``source`` gives an empty frame
+    (or a single empty chunk) instead of raising.
     """
     try:
-        return pd.read_csv(source, sep="\t", header=None, **kwargs)
+        return pd.read_csv(
+            source,
+            sep="\t",
+            header=None,
+            usecols=USED_COLUMNS,
+            dtype={c: str for c in USED_COLUMNS if c != CHROM_START},
+            quoting=csv.QUOTE_NONE,
+            chunksize=chunksize,
+        )
     except pd.errors.EmptyDataError:
-        return pd.DataFrame(columns=range(N_COLUMNS))
+        return iter([empty_raw()]) if chunksize else empty_raw()
 
 
 def _split_two(series: pd.Series) -> tuple[pd.Series, pd.Series]:
@@ -122,7 +150,7 @@ def grep_rsids(rsids: Iterable[str], dbsnp_path: str, tmp_dir=None) -> pd.DataFr
     """
     rsids = [r for r in dict.fromkeys(rsids) if r]
     if not rsids:
-        return pd.DataFrame(columns=range(N_COLUMNS))
+        return empty_raw()
 
     with tempfile.NamedTemporaryFile(
         "w", suffix=".txt", prefix="var_utils_rsids_", dir=tmp_dir, delete=False

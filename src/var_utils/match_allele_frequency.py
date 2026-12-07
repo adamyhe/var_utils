@@ -18,6 +18,16 @@ from var_utils._utils import setup_logging
 logger = logging.getLogger(__name__)
 
 
+def frequency_bins(bin_size: float) -> np.ndarray:
+    """Bin edges from 0 to 1 in steps of ``bin_size``; the last bin ends at 1.
+
+    If ``bin_size`` does not divide 1 evenly, the last bin is narrower.
+    """
+    edges = np.arange(0, 1, bin_size)
+    edges = edges[edges < 1 - bin_size * 1e-6]  # avoid a sliver bin from rounding
+    return np.append(edges, 1.0)
+
+
 def match_allele_frequency(
     df_target: pd.DataFrame,
     df_background: pd.DataFrame,
@@ -42,9 +52,18 @@ def match_allele_frequency(
 
     df_bg = df_background[~df_background["rsid"].isin(df_target["rsid"])]
 
-    bins = np.arange(0, 1 + frequency_bin_size / 10, frequency_bin_size)
+    bins = frequency_bins(frequency_bin_size)
     target_bins = pd.cut(df_target["ref_freq"], bins=bins, include_lowest=True)
+    unbinned = target_bins.isna()
+    if unbinned.any():
+        raise ValueError(
+            f"{unbinned.sum()} target SNPs have a missing ref_freq or one outside "
+            "[0, 1], e.g. rsid "
+            f"{df_target.loc[unbinned, 'rsid'].iloc[0]}"
+        )
     bg_bins = pd.cut(df_bg["ref_freq"], bins=bins, include_lowest=True)
+    # Row positions of background SNPs in each bin (original order kept)
+    bg_groups = bg_bins.groupby(bg_bins, observed=True).indices
 
     matched = []
     for b in tqdm.tqdm(
@@ -53,7 +72,7 @@ def match_allele_frequency(
         desc=f"Sampling in bins of {frequency_bin_size}",
     ):
         n = int((target_bins == b).sum()) * ratio
-        pool = df_bg[bg_bins == b]
+        pool = df_bg.iloc[bg_groups.get(b, [])]
         if len(pool) < n:
             raise ValueError(
                 f"Frequency bin {b} needs {n} background SNPs but only {len(pool)} "
