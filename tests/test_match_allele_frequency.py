@@ -35,18 +35,27 @@ def background():
     )
 
 
-def bin_counts(df, size=0.1):
-    bins = np.arange(0, 1 + size / 10, size)
-    return pd.cut(df["ref_freq"], bins, include_lowest=True).value_counts()
+def bin_counts(df, match_on, size=0.1):
+    freq = df["ref_freq"]
+    if match_on == "maf":
+        freq = np.minimum(freq, 1 - freq)
+    bins = frequency_bins(size, 0.5 if match_on == "maf" else 1.0)
+    return pd.cut(freq, bins, include_lowest=True).value_counts()
 
 
+@pytest.mark.parametrize("match_on", ["maf", "ref_freq"])
 @pytest.mark.parametrize("ratio", [1, 3])
-def test_matches_bin_counts(target, background, ratio):
+def test_matches_bin_counts(target, background, ratio, match_on):
     out = match_allele_frequency(
-        target, background, frequency_bin_size=0.1, ratio=ratio, random_state=1
+        target,
+        background,
+        frequency_bin_size=0.1,
+        ratio=ratio,
+        random_state=1,
+        match_on=match_on,
     )
-    expected = bin_counts(target) * ratio
-    pd.testing.assert_series_equal(bin_counts(out), expected)
+    expected = bin_counts(target, match_on) * ratio
+    pd.testing.assert_series_equal(bin_counts(out, match_on), expected)
     assert "shared" not in set(out["rsid"])
     assert out["rsid"].is_unique
 
@@ -60,7 +69,9 @@ def test_seed_is_reproducible(target, background):
 def test_seed_matches_legacy_global_seeding(target, background):
     """Same --random_seed gives the same sample as the pre-refactor tool,
     which seeded numpy's global RNG and sampled bin by bin."""
-    out = match_allele_frequency(target, background, 0.1, random_state=7)
+    out = match_allele_frequency(
+        target, background, 0.1, random_state=7, match_on="ref_freq"
+    )
     np.random.seed(7)
     bins = np.arange(0, 1.01, 0.1)
     bg = background[~background["rsid"].isin(target["rsid"])]
@@ -77,7 +88,7 @@ def test_inputs_not_mutated(target, background):
 
 
 def test_insufficient_background_raises(target, background):
-    with pytest.raises(ValueError, match="needs 200 background SNPs"):
+    with pytest.raises(ValueError, match="needs 300 background SNPs"):
         match_allele_frequency(target, background, 0.1, ratio=100, random_state=0)
 
 
@@ -119,3 +130,37 @@ def test_missing_target_frequency_raises(target, background):
     target = target.assign(ref_freq=[0.1, np.nan, 0.5, 0.9])
     with pytest.raises(ValueError, match="1 target SNPs have a missing ref_freq"):
         match_allele_frequency(target, background, 0.1)
+
+
+def test_maf_pools_complementary_frequencies():
+    """ref_freq 0.02 and 0.98 have the same MAF, so they share a bin."""
+    target = pd.DataFrame({"rsid": ["t1", "t2"], "ref_freq": [0.02, 0.98]})
+    background = pd.DataFrame({"rsid": ["b1", "b2"], "ref_freq": [0.97, 0.99]})
+    out = match_allele_frequency(target, background, 0.05, random_state=0)
+    assert sorted(out["rsid"]) == ["b1", "b2"]
+    with pytest.raises(ValueError, match="needs 1 background SNPs but only 0"):
+        match_allele_frequency(
+            target, background, 0.05, random_state=0, match_on="ref_freq"
+        )
+
+
+def test_bad_match_on(target, background):
+    with pytest.raises(ValueError, match="match_on must be one of"):
+        match_allele_frequency(target, background, 0.1, match_on="alt_freq")
+
+
+def test_cli_match_on_ref_freq(target, background, tmp_path):
+    t, b = tmp_path / "t.tsv", tmp_path / "b.tsv"
+    target.to_csv(t, sep="\t", index=False)
+    background.to_csv(b, sep="\t", index=False)
+    outs = {}
+    for m in ["maf", "ref_freq"]:
+        o = tmp_path / f"{m}.tsv"
+        main(
+            ["-t", str(t), "-b", str(b), "-o", str(o), "-f", "0.1", "-s", "3", "-m", m]
+        )
+        outs[m] = pd.read_csv(o, sep="\t")
+    expected = match_allele_frequency(
+        target, background, 0.1, random_state=3, match_on="ref_freq"
+    )
+    assert outs["ref_freq"]["rsid"].tolist() == expected["rsid"].tolist()

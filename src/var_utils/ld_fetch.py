@@ -110,6 +110,7 @@ def caller(
     wsize=200,
     nthreads=8,
     verbose=False,
+    include_lead=True,
 ):
     """
     Run ``rest_api_call`` over a list of variants, optionally multithreaded.
@@ -117,8 +118,9 @@ def caller(
     Returns
     -------
     tuple[dict, list]
-        Mapping of each input rsID to its LD variants, and the sorted,
-        deduplicated union of all LD variants.
+        Mapping of each input rsID to its LD variants (the lead itself is not
+        listed), and the sorted, deduplicated union of all LD variants, plus
+        the input (lead) variants themselves if ``include_lead``.
     """
 
     def call(var):
@@ -132,7 +134,10 @@ def caller(
         ld_vars = [call(var) for var in tqdm.tqdm(in_var, **progress)]
 
     results = dict(zip(in_var, ld_vars, strict=True))
-    flatten_dedup_results = sorted(set(itertools.chain.from_iterable(ld_vars)))
+    all_vars = set(itertools.chain.from_iterable(ld_vars))
+    if include_lead:
+        all_vars.update(in_var)
+    flatten_dedup_results = sorted(all_vars)
     return results, flatten_dedup_results
 
 
@@ -178,6 +183,13 @@ def main(argv=None):
         "-n", "--nthreads", type=int, default=1, help="Number of threads"
     )
     parser.add_argument(
+        "-x",
+        "--exclude_lead",
+        action="store_true",
+        help="Leave the input (lead) rsIDs out of --output unless they are in LD "
+        "with another input rsID (the behavior before v0.3.0).",
+    )
+    parser.add_argument(
         "-v", "--verbose", action="store_true", help="print progress bar"
     )
     args = parser.parse_args(argv)
@@ -198,6 +210,7 @@ def main(argv=None):
         args.wsize,
         args.nthreads,
         args.verbose,
+        include_lead=not args.exclude_lead,
     )
 
     with open(args.output, "w") as f:
@@ -208,9 +221,7 @@ def main(argv=None):
         with open(args.haplotype, "w") as f:
             json.dump(results_hash, f, indent=4)
 
-    logger.info(
-        f"Retrieved {len(results_list)} unique rsIDs in LD and saved to {args.output}."
-    )
+    logger.info(f"Saved {len(results_list)} unique rsIDs to {args.output}.")
 
 
 if __name__ == "__main__":

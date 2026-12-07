@@ -18,14 +18,28 @@ from var_utils._utils import setup_logging
 logger = logging.getLogger(__name__)
 
 
-def frequency_bins(bin_size: float) -> np.ndarray:
-    """Bin edges from 0 to 1 in steps of ``bin_size``; the last bin ends at 1.
+MATCH_ON = ("maf", "ref_freq")
 
-    If ``bin_size`` does not divide 1 evenly, the last bin is narrower.
+
+def frequency_bins(bin_size: float, upper: float = 1.0) -> np.ndarray:
+    """Bin edges from 0 to ``upper`` in steps of ``bin_size``.
+
+    If ``bin_size`` does not divide ``upper`` evenly, the last bin is narrower.
     """
-    edges = np.arange(0, 1, bin_size)
-    edges = edges[edges < 1 - bin_size * 1e-6]  # avoid a sliver bin from rounding
-    return np.append(edges, 1.0)
+    edges = np.arange(0, upper, bin_size)
+    edges = edges[edges < upper - bin_size * 1e-6]  # avoid a sliver bin from rounding
+    return np.append(edges, upper)
+
+
+def matching_frequency(ref_freq: pd.Series, match_on: str = "maf") -> pd.Series:
+    """The frequency SNPs are binned by: the minor allele frequency
+    ``min(ref_freq, 1 - ref_freq)`` (assumes biallelic SNPs), or ``ref_freq``.
+    """
+    if match_on == "maf":
+        return np.minimum(ref_freq, 1 - ref_freq)
+    if match_on == "ref_freq":
+        return ref_freq
+    raise ValueError(f"match_on must be one of {MATCH_ON}, not {match_on!r}")
 
 
 def match_allele_frequency(
@@ -35,12 +49,17 @@ def match_allele_frequency(
     ratio: int = 1,
     random_state=None,
     verbose: bool = False,
+    match_on: str = "maf",
 ) -> pd.DataFrame:
-    """Sample background SNPs so their ``ref_freq`` histogram matches the target's.
+    """Sample background SNPs so their allele frequency histogram matches the
+    target's.
 
     Both frames need columns ``rsid`` and ``ref_freq``; background SNPs whose
-    rsID is in the target are excluded. Each target frequency bin gets
-    ``ratio`` times as many background SNPs, sampled without replacement.
+    rsID is in the target are excluded. SNPs are binned by minor allele
+    frequency (``match_on="maf"``, bins span [0, 0.5]) or by reference allele
+    frequency (``match_on="ref_freq"``, bins span [0, 1]; the pre-0.3 behavior).
+    Each target bin gets ``ratio`` times as many background SNPs, sampled
+    without replacement.
 
     ``random_state`` may be an int seed or a ``np.random.RandomState``.
     Returns the sampled background rows, sorted by (chrom, pos) if present.
@@ -52,8 +71,9 @@ def match_allele_frequency(
 
     df_bg = df_background[~df_background["rsid"].isin(df_target["rsid"])]
 
-    bins = frequency_bins(frequency_bin_size)
-    target_bins = pd.cut(df_target["ref_freq"], bins=bins, include_lowest=True)
+    bins = frequency_bins(frequency_bin_size, 0.5 if match_on == "maf" else 1.0)
+    target_freq = matching_frequency(df_target["ref_freq"], match_on)
+    target_bins = pd.cut(target_freq, bins=bins, include_lowest=True)
     unbinned = target_bins.isna()
     if unbinned.any():
         raise ValueError(
@@ -61,7 +81,8 @@ def match_allele_frequency(
             "[0, 1], e.g. rsid "
             f"{df_target.loc[unbinned, 'rsid'].iloc[0]}"
         )
-    bg_bins = pd.cut(df_bg["ref_freq"], bins=bins, include_lowest=True)
+    bg_freq = matching_frequency(df_bg["ref_freq"], match_on)
+    bg_bins = pd.cut(bg_freq, bins=bins, include_lowest=True)
     # Row positions of background SNPs in each bin (original order kept)
     bg_groups = bg_bins.groupby(bg_bins, observed=True).indices
 
@@ -69,7 +90,7 @@ def match_allele_frequency(
     for b in tqdm.tqdm(
         target_bins.unique(),
         disable=not verbose,
-        desc=f"Sampling in bins of {frequency_bin_size}",
+        desc=f"Sampling in {match_on} bins of {frequency_bin_size}",
     ):
         n = int((target_bins == b).sum()) * ratio
         pool = df_bg.iloc[bg_groups.get(b, [])]
@@ -123,6 +144,14 @@ def main(argv=None):
         help="Size of bins to group SNP frequencies by.",
     )
     parser.add_argument(
+        "-m",
+        "--match_on",
+        choices=MATCH_ON,
+        default="maf",
+        help="Bin SNPs by minor allele frequency, min(ref_freq, 1 - ref_freq), or "
+        "by ref_freq (the behavior before v0.3.0).",
+    )
+    parser.add_argument(
         "-r",
         "--ratio",
         type=int,
@@ -154,6 +183,7 @@ def main(argv=None):
         ratio=args.ratio,
         random_state=args.random_seed,
         verbose=args.verbose,
+        match_on=args.match_on,
     )
     df_matched.to_csv(args.output, sep="\t", index=False)
     logger.info(f"Saved {df_matched.shape[0]} matched SNPs to {args.output}")

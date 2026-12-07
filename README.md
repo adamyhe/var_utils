@@ -15,8 +15,10 @@ list of variants based on 1K Genomes populations. It can launch multiple API cal
 
 ```bash
 ld_fetch -h
-ld_fetch --input rsids.txt --output rsids_ld.txt [--pop CEU --threshold 0.8 --metric d_prime/r2 --wsize 200 --nthreads 1 --verbose]
+ld_fetch --input rsids.txt --output rsids_ld.txt [--pop CEU --threshold 0.8 --metric d_prime/r2 --wsize 200 --nthreads 1 --haplotype haplotypes.json --exclude_lead --verbose]
 ```
+
+The output includes the input (lead) rsIDs as well as the variants in LD with them; pass `--exclude_lead` to list only the LD variants (the behavior before v0.3.0). rsIDs that Ensembl doesn't recognize are skipped with a warning.
 
 ## lookup_dbsnp
 
@@ -40,11 +42,11 @@ cleanup_snps --input snps.tsv --fasta genome.fna --output snps_ACGT.tsv [--in_wi
 
 ## match_allele_frequency
 
-This tool samples a background variant set to match the allele frequency distribution of a target set of variants. Specifically, it bins the variants by MAF, then randomly samples matching counts of background variants.
+This tool samples a background variant set to match the allele frequency distribution of a target set of variants. Specifically, it bins the variants by minor allele frequency, `min(ref_freq, 1 - ref_freq)`, then randomly samples matching counts of background variants. Pass `--match_on ref_freq` to bin by reference allele frequency instead (the behavior before v0.3.0).
 
 ```bash
 match_allele_frequency -h
-match_allele_frequency --df_target target_snps.tsv --df_background background_snps.tsv --output matched_snps.tsv [--frequency_bin_size 0.01 --ratio 1 --random_seed 47 --verbose]
+match_allele_frequency --df_target target_snps.tsv --df_background background_snps.tsv --output matched_snps.tsv [--frequency_bin_size 0.01 --match_on maf --ratio 1 --random_seed 47 --verbose]
 ```
 
 ## preprocess_snp151

@@ -68,6 +68,13 @@ def test_session_retries_rate_limits():
 def test_caller(fake_api, nthreads):
     hash_, flat = ld_fetch.caller(["rs1", "rs2", "rs3"], nthreads=nthreads)
     assert hash_ == FAKE_LD
+    # leads are included, even rs3 which has no LD partners
+    assert flat == ["rs1", "rs10", "rs11", "rs2", "rs20", "rs3"]
+
+
+def test_caller_exclude_lead(fake_api):
+    hash_, flat = ld_fetch.caller(["rs1", "rs2", "rs3"], include_lead=False)
+    assert hash_ == FAKE_LD
     assert flat == ["rs10", "rs11", "rs20"]
 
 
@@ -75,8 +82,22 @@ def test_cli(fake_api, tmp_path):
     inp, out, hap = tmp_path / "in.txt", tmp_path / "out.txt", tmp_path / "hap.json"
     inp.write_text("rs1\nrs2\n\nrs1\nrs_unknown\n")
     ld_fetch.main(["-i", str(inp), "-o", str(out), "-a", str(hap)])
-    assert out.read_text().splitlines() == ["rs10", "rs11", "rs20"]
+    assert out.read_text().splitlines() == [
+        "rs1",
+        "rs10",
+        "rs11",
+        "rs2",
+        "rs20",
+        "rs_unknown",
+    ]
     hap_json = json.loads(hap.read_text())
     assert hap_json["rs1"] == FAKE_LD["rs1"] and hap_json["rs2"] == FAKE_LD["rs2"]
     assert json.loads(hap.read_text())["rs_unknown"] == []
     assert len(fake_api) == 3  # duplicates and blank lines skipped
+
+
+def test_cli_exclude_lead(fake_api, tmp_path):
+    inp, out = tmp_path / "in.txt", tmp_path / "out.txt"
+    inp.write_text("rs1\nrs2\n")
+    ld_fetch.main(["-i", str(inp), "-o", str(out), "--exclude_lead"])
+    assert out.read_text().splitlines() == ["rs10", "rs11", "rs20"]
