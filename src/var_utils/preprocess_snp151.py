@@ -15,19 +15,14 @@ import subprocess
 import pandas as pd
 
 from var_utils._utils import setup_logging
-from var_utils.dbsnp import ALLELES, parse_snp151, read_snp151
+from var_utils.dbsnp import parse_snp151, read_snp151
 
 logger = logging.getLogger(__name__)
 
 # Pre-filter with awk (much faster than pandas on the full table): autosomes,
-# alleleFreqCount > 0, and no RefAlleleMismatch exception.
+# alleleFreqCount > 0, and no RefAlleleMismatch exception. parse_snp151 applies
+# the same checks (and the rest), so this only saves time.
 AWK_FILTER = r"$2 ~ /^chr[0-9]+$/ && $22 && !/RefAlleleMismatch/"
-
-
-def filter_snp151(df: pd.DataFrame) -> pd.DataFrame:
-    """Parse raw snp151 rows, keeping SNPs with exactly two listed alleles."""
-    has_two_alleles = df[ALLELES].astype(str).str.len() == 4  # e.g. "A,G,"
-    return parse_snp151(df[has_two_alleles])
 
 
 def preprocess_snp151(dbsnp_path: str, chunksize: int = 1_000_000) -> pd.DataFrame:
@@ -38,7 +33,7 @@ def preprocess_snp151(dbsnp_path: str, chunksize: int = 1_000_000) -> pd.DataFra
     gunzip.stdout.close()  # let gzip get SIGPIPE if awk exits early
     # Parse in chunks so only the (much smaller) parsed output is held in memory
     chunks = read_snp151(awk.stdout, chunksize=chunksize)
-    out = pd.concat([filter_snp151(c) for c in chunks], ignore_index=True)
+    out = pd.concat([parse_snp151(c) for c in chunks], ignore_index=True)
     awk.stdout.close()
     for name, proc in (("awk", awk), ("gzip", gunzip)):
         if proc.wait() != 0:

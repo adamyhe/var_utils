@@ -11,17 +11,25 @@ import argparse
 import logging
 import os
 
-import pandas as pd
-
 from var_utils._utils import read_rsids, setup_logging
-from var_utils.dbsnp import grep_rsids, parse_snp151
+from var_utils.dbsnp import grep_rsids, parse_snp151_with_reasons, summarize_dropped
 
 logger = logging.getLogger(__name__)
 
 
-def lookup_dbsnp(rsids, dbsnp_path, tmp_dir=None) -> pd.DataFrame:
-    """Look up biallelic autosomal SNP records for ``rsids`` in a snp151 table."""
-    return parse_snp151(grep_rsids(rsids, dbsnp_path, tmp_dir=tmp_dir))
+def lookup_dbsnp(rsids, dbsnp_path, tmp_dir=None, return_dropped=False):
+    """Look up biallelic autosomal SNP records for ``rsids`` in a snp151 table.
+
+    With ``return_dropped``, also returns a frame (columns ``rsid``,
+    ``reason``) of the requested rsIDs that produced no output; see
+    ``var_utils.dbsnp.DROP_REASONS`` and ``NOT_IN_DBSNP``.
+    """
+    rsids = list(rsids)
+    raw = grep_rsids(rsids, dbsnp_path, tmp_dir=tmp_dir)
+    out, reason = parse_snp151_with_reasons(raw)
+    if not return_dropped:
+        return out
+    return out, summarize_dropped(rsids, raw, reason)
 
 
 def main(argv=None):
@@ -55,6 +63,13 @@ def main(argv=None):
         "If a file path is given, its directory is used.",
     )
     parser.add_argument(
+        "--dropped",
+        type=str,
+        default=None,
+        help="Optional output TSV listing each input rsID that was not reported "
+        "(columns: rsid, reason).",
+    )
+    parser.add_argument(
         "-v", "--verbose", action="store_true", help="Print logging messages."
     )
     args = parser.parse_args(argv)
@@ -66,9 +81,22 @@ def main(argv=None):
 
     rsids = read_rsids(args.input)
     logger.info(f"Looking up {len(rsids)} rsIDs in {args.dbsnp}...")
-    out_df = lookup_dbsnp(rsids, args.dbsnp, tmp_dir=tmp_dir)
+    out_df, dropped = lookup_dbsnp(
+        rsids, args.dbsnp, tmp_dir=tmp_dir, return_dropped=True
+    )
     out_df.to_csv(args.output, sep="\t", index=False)
     logger.info(f"Saved {len(out_df)} SNPs to {args.output}")
+    if len(dropped):
+        counts = ", ".join(
+            f"{n} {reason}" for reason, n in dropped["reason"].value_counts().items()
+        )
+        hint = "" if args.dropped else " (use --dropped to list them)"
+        logger.warning(
+            f"{len(dropped)} of {len(rsids)} rsIDs not reported: {counts}{hint}"
+        )
+    if args.dropped:
+        dropped.to_csv(args.dropped, sep="\t", index=False)
+        logger.info(f"Saved {len(dropped)} dropped rsIDs to {args.dropped}")
 
 
 if __name__ == "__main__":

@@ -27,10 +27,10 @@ This tool looks up coordinates, alleles, and allele frequency data from the UCSC
 
 ```bash
 lookup_dbsnp -h
-lookup_dbsnp --input rsids.txt --dbsnp snp151.txt.gz --output snp_data.tsv.gz [--tmp tmp_dir/ --verbose]
+lookup_dbsnp --input rsids.txt --dbsnp snp151.txt.gz --output snp_data.tsv.gz [--dropped dropped.tsv --tmp tmp_dir/ --verbose]
 ```
 
-Only biallelic SNPs on autosomes are reported. Requires `zgrep` on your PATH.
+Only biallelic SNPs on autosomes are reported, using the same filters as `preprocess_snp151`. The number of input rsIDs that were not reported, and why, is printed as a warning; `--dropped` writes each one with its reason (`not_snv`, `not_autosomal`, `ref_allele_mismatch`, `no_frequencies`, `not_biallelic`, `ref_not_in_alleles`, `not_in_dbsnp`). rsIDs that are `not_in_dbsnp` are often older IDs that were merged into another rsID. Requires `zgrep` on your PATH.
 
 ## cleanup_snps
 

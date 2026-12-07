@@ -126,3 +126,58 @@ def test_grep_rsids_no_matches(make_row, write_snp151):
     path = write_snp151([make_row("rs1")])
     assert dbsnp.grep_rsids(["rs999"], path).empty
     assert isinstance(dbsnp.grep_rsids([], path), pd.DataFrame)
+
+
+def test_drop_reasons(make_row):
+    lines = [
+        make_row("rs1"),
+        make_row("rs2", cls="deletion"),
+        make_row("rs3", chrom="chrX"),
+        make_row("rs4", exceptions="RefAlleleMismatch"),
+        make_row("rs5", alleles="", freqs="", freq_count=0),
+        make_row("rs6", alleles="A,G,T,", freqs="0.5,0.3,0.2,"),
+        make_row("rs7", ref="A", alleles="C,G,", freqs="0.6,0.4,"),
+    ]
+    raw = dbsnp.read_snp151(io.StringIO("\n".join(lines) + "\n"))
+    out, reason = dbsnp.parse_snp151_with_reasons(raw)
+    assert out["rsid"].tolist() == ["rs1"]
+    assert reason.tolist() == [pd.NA, *dbsnp.DROP_REASONS]
+
+
+def test_trace_third_allele_is_biallelic(make_row):
+    """A third allele rarer than 1e-4 doesn't make a SNP multiallelic, even if
+    it is listed first (e.g. rs9657966: C,G,T 0.981388,0.018563,0.000049)."""
+    out = parse(
+        [
+            make_row(
+                "rs1", ref="G", alleles="C,G,T,", freqs="0.981388,0.018563,0.000049,"
+            ),
+            make_row("rs2", ref="G", alleles="T,C,G,", freqs="0.00005,0.3,0.69995,"),
+        ]
+    )
+    assert out["rsid"].tolist() == ["rs1", "rs2"]
+    assert out["alt"].tolist() == ["C", "C"]
+    assert out["alt_freq"].tolist() == [0.981388, 0.3]
+    assert out["ref_freq"].tolist() == [0.018563, 0.69995]
+
+
+def test_summarize_dropped(make_row):
+    lines = [
+        make_row("rs1"),
+        # rs2 is on an alt contig and, on the autosome, has no frequencies:
+        # report the row that got further
+        make_row("rs2", chrom="chr5_KI270793v1_alt"),
+        make_row("rs2", alleles="", freqs="", freq_count=0),
+        # rs3 has one good row and one dropped row: not reported as dropped
+        make_row("rs3", pos=1),
+        make_row("rs3", chrom="chrX"),
+        make_row("rs4", cls="deletion"),
+    ]
+    raw = dbsnp.read_snp151(io.StringIO("\n".join(lines) + "\n"))
+    _, reason = dbsnp.parse_snp151_with_reasons(raw)
+    dropped = dbsnp.summarize_dropped(["rs1", "rs2", "rs3", "rs4", "rs9"], raw, reason)
+    assert dropped.to_dict("records") == [
+        {"rsid": "rs2", "reason": "no_frequencies"},
+        {"rsid": "rs4", "reason": "not_snv"},
+        {"rsid": "rs9", "reason": dbsnp.NOT_IN_DBSNP},
+    ]
