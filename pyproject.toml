@@ -10,7 +10,7 @@ readme = "README.md"
 authors = [{ name = "Adam He", email = "adamyhe@gmail.com" }]
 license = { file = "LICENSE" }
 urls = { homepage = "https://github.com/adamyhe/var_utils" }
-requires-python = ">= 3.9"
+requires-python = ">= 3.10"
 dependencies = ["numpy", "pandas", "tqdm", "requests", "pyfastx"]
 
 [project.optional-dependencies]
@@ -31,8 +31,7 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 88
-target-version = "py39"
+target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
-ignore = ["UP006", "UP035"]  # keep typing generics readable on py3.9

@@ -95,7 +95,7 @@ def caller(
     else:
         ld_vars = [call(var) for var in tqdm.tqdm(in_var, **progress)]
 
-    results = dict(zip(in_var, ld_vars))
+    results = dict(zip(in_var, ld_vars, strict=True))
     flatten_dedup_results = sorted(set(itertools.chain.from_iterable(ld_vars)))
     return results, flatten_dedup_results
 
