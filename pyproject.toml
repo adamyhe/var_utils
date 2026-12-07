@@ -1,24 +1,38 @@
 [build-system]
-requires = ["setuptools>=42"]
+requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "var_utils"
-version = "0.2.7"
-description = """
-A collection of small command line tools for handling genetic variants.
-"""
+version = "0.3.0"
+description = "A collection of small command line tools for handling genetic variants."
+readme = "README.md"
 authors = [{ name = "Adam He", email = "adamyhe@gmail.com" }]
 license = { file = "LICENSE" }
 urls = { homepage = "https://github.com/adamyhe/var_utils" }
 requires-python = ">= 3.9"
-dependencies = ["pandas", "tqdm", "requests", "pyfastx"]
+dependencies = ["numpy", "pandas", "tqdm", "requests", "pyfastx"]
 
-[tool.setuptools]
-packages = ["src"]
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
 
 [project.scripts]
-ld_fetch = "src.ld_fetch:main"
-lookup_dbsnp = "src.lookup_dbsnp:main"
-cleanup_snps = "src.cleanup_snps:main"
-match_allele_frequency = "src.match_allele_frequency:main"
+ld_fetch = "var_utils.ld_fetch:main"
+lookup_dbsnp = "var_utils.lookup_dbsnp:main"
+cleanup_snps = "var_utils.cleanup_snps:main"
+match_allele_frequency = "var_utils.match_allele_frequency:main"
+preprocess_snp151 = "var_utils.preprocess_snp151:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["UP006", "UP035"]  # keep typing generics readable on py3.9

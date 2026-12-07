@@ -1,0 +1,29 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Overview
+
+Small CLI tools for handling human genetic variants (SNPs). The package is `var_utils` (src layout: `src/var_utils/`). Each tool is a module with importable core functions plus a `main(argv=None)` CLI, registered under `[project.scripts]` in `pyproject.toml`.
+
+## Commands
+
+```bash
+pip install -e '.[dev]'                     # or: uv venv && uv pip install -e '.[dev]'
+pytest                                      # all tests
+pytest tests/test_dbsnp.py::test_empty_input   # single test
+ruff check . && ruff format .               # lint + format (config in pyproject.toml)
+```
+
+## Architecture
+
+- **Shared code**: `dbsnp.py` (UCSC snp151 column indices, `parse_snp151`, `grep_rsids`) and `_utils.py` (`setup_logging`, `read_rsids`). Tool modules should stay thin wrappers over these plus their own core function.
+- **Tools form an implicit pipeline** connected by TSV files with a shared schema (`dbsnp.OUTPUT_COLUMNS`: `chrom, pos, rsid, ref, strand, alt, alt_freq, ref_freq`):
+  1. `ld_fetch`: takes rsIDs and returns the rsIDs in LD with them, via the Ensembl REST API (1000 Genomes phase 3). Keep `--nthreads` ≤8 because of Ensembl rate limits.
+  2. `lookup_dbsnp`: takes rsIDs and returns the schema above. It shells out to `zgrep -wFf` against `snp151.txt.gz`, because parsing the whole table in Python is too slow.
+  3. `cleanup_snps`: drops SNPs whose ±window FASTA context (read with `pyfastx`) has non-ACGT bases or runs off the end of the chromosome.
+  4. `match_allele_frequency`: samples a background set whose binned `ref_freq` distribution matches the target. The background usually comes from `preprocess_snp151`, which converts the full snp151 table with a `gzip -dc | awk` prefilter.
+- **snp151 semantics** (`parse_snp151`): the table has no header, so columns are addressed by position. `pos` is UCSC's 0-based `chromStart`. Alleles and frequencies are listed on the reported strand, so `-` strand alleles are complemented. `alt` is whichever of the first two alleles is not `refNCBI`. Rows are kept only if they are on an autosome, have `class == single`, and their two frequencies sum to 1 (within 1e-4).
+- Pandas pitfall: `parse_snp151` resets the index after filtering because new columns are built from Series and pandas aligns them by index. A misaligned index once silently mismatched frequencies to rows (see `test_frequencies_align_after_filtering`).
+- `match_allele_frequency` seeds a `np.random.RandomState`, which reproduces samples from the older global-`np.random.seed` version for the same `--random_seed`. Keep this property (`test_seed_matches_legacy_global_seeding`).
+- Tests build synthetic snp151 rows with the `make_row`/`write_snp151` fixtures in `tests/conftest.py` and mock `requests.get` for `ld_fetch`. No network or real dbSNP file is needed, but `zgrep`, `gzip` and `awk` must be on PATH.

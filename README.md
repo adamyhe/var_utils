@@ -24,8 +24,10 @@ This tool looks up coordinates, alleles, and allele frequency data from the UCSC
 
 ```bash
 lookup_dbsnp -h
-lookup_dbsnp --input rsids.txt --dbsnp snp151.txt.gz --output snp_data.tsv.gz [--tmp tmp_file.txt]
+lookup_dbsnp --input rsids.txt --dbsnp snp151.txt.gz --output snp_data.tsv.gz [--tmp tmp_dir/ --verbose]
 ```
+
+Only biallelic SNPs on autosomes are reported. Requires `zgrep` on your PATH.
 
 ## cleanup_snps
 
@@ -42,5 +44,22 @@ This tool samples a background variant set to match the allele frequency distrib
 
 ```bash
 match_allele_frequency -h
-match_allele_frequency --df_target target_snps.tsv --df_background background_snps.tsv --output matched_snps.tsv [--frequency_bin_size 0.01 --random_seed 47 --verbose]
+match_allele_frequency --df_target target_snps.tsv --df_background background_snps.tsv --output matched_snps.tsv [--frequency_bin_size 0.01 --ratio 1 --random_seed 47 --verbose]
+```
+
+## preprocess_snp151
+
+This tool converts a full UCSC dbSNP table into a genome-wide table of biallelic autosomal SNPs with allele frequencies (same columns as `lookup_dbsnp` output), for use as the background set in `match_allele_frequency`. Requires `gzip` and `awk` on your PATH.
+
+```bash
+preprocess_snp151 -h
+preprocess_snp151 --dbsnp snp151.txt.gz --output snp151.wfreqs.biallelic.tsv.gz [--verbose]
+```
+
+## Development
+
+```bash
+pip install -e '.[dev]'
+pytest                      # run tests
+ruff check . && ruff format .   # lint and format
 ```
