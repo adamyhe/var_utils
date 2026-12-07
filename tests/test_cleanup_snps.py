@@ -74,3 +74,16 @@ def test_window_before_chromosome_start(fasta):
     snps = pd.DataFrame({"chrom": ["chr2", "chr2"], "pos": [4, 5]})
     out = cleanup_snps.filter_clean_snps(snps, fasta, window=10)
     assert out["pos"].tolist() == [5]
+
+
+def test_missing_chromosome_is_dropped(fasta, caplog):
+    snps = pd.DataFrame({"chrom": ["chr1", "chrUn_x"], "pos": [10, 10]})
+    out = cleanup_snps.filter_clean_snps(snps, fasta, window=10)
+    assert out["chrom"].tolist() == ["chr1"]
+    assert "Dropping 1 SNPs on chromosomes not in the FASTA: chrUn_x" in caplog.text
+
+
+def test_no_matching_chromosomes_raises(fasta):
+    snps = pd.DataFrame({"chrom": ["1", "2"], "pos": [10, 10]})
+    with pytest.raises(ValueError, match="chromosome names match"):
+        cleanup_snps.filter_clean_snps(snps, fasta, window=10)

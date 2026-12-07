@@ -16,7 +16,7 @@ list of variants based on 1K Genomes populations. It can launch multiple API cal
 
 ```bash
 ld_fetch -h
-ld_fetch --input rsids.txt --output rsids_ld.txt [--pop CEU --threshold 0.8 --metric d_prime/r2 --wsize 200 --nthreads 1 --haplotype haplotypes.json --exclude_lead --verbose]
+ld_fetch --input rsids.txt --output rsids_ld.txt [--failed failed.txt --pop CEU --threshold 0.8 --metric d_prime/r2 --wsize 200 --nthreads 1 --haplotype haplotypes.json --exclude_lead --verbose]
 ```
 
 The output includes the input (lead) rsIDs as well as the variants in LD with them; pass `--exclude_lead` to list only the LD variants (the behavior before v0.3.0). rsIDs that Ensembl doesn't recognize are skipped with a warning.

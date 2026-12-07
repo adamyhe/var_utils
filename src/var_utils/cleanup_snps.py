@@ -8,10 +8,15 @@ lookup_dbsnp). Excludes all SNPs that contain non-ACGT characters nearby
 """
 
 import argparse
+import logging
 
 import pandas as pd
 import pyfastx
 import tqdm
+
+from var_utils._utils import setup_logging
+
+logger = logging.getLogger(__name__)
 
 
 def is_clean(seq: str, window: int, allowed_chars: str = "ACGT") -> bool:
@@ -33,9 +38,27 @@ def filter_clean_snps(
     so the SNP sits at offset ``window // 2`` (the usual centered model input).
     ``fasta`` is a path or a ``pyfastx.Fasta``. Returns the kept rows, sorted by
     (chrom, pos).
+
+    SNPs on chromosomes missing from ``fasta`` are dropped with a warning. If
+    none of the SNPs' chromosomes are in ``fasta`` (e.g. "chr1" vs "1"), a
+    ``ValueError`` is raised instead.
     """
     if not isinstance(fasta, pyfastx.Fasta):
         fasta = pyfastx.Fasta(fasta)
+    in_fasta = snps["chrom"].astype(str).isin(set(fasta.keys()))
+    if len(snps) and not in_fasta.any():
+        raise ValueError(
+            "None of the SNP chromosomes are in the FASTA (e.g. "
+            f"{snps['chrom'].iloc[0]!r} vs {next(iter(fasta.keys()))!r}); "
+            "check that the chromosome names match."
+        )
+    if not in_fasta.all():
+        missing = sorted(snps.loc[~in_fasta, "chrom"].astype(str).unique())
+        logger.warning(
+            f"Dropping {(~in_fasta).sum()} SNPs on chromosomes not in the FASTA: "
+            f"{', '.join(missing[:10])}{' ...' if len(missing) > 10 else ''}"
+        )
+        snps = snps[in_fasta]
     snps = snps.sort_values(["chrom", "pos"])
     keep = []
     for row in tqdm.tqdm(snps.itertuples(), total=snps.shape[0], disable=not verbose):
@@ -74,6 +97,7 @@ def main(argv=None):
         "-v", "--verbose", action="store_true", help="Whether to print progress bar"
     )
     args = parser.parse_args(argv)
+    setup_logging(args.verbose)
 
     snps = pd.read_csv(args.input, sep="\t")
     clean = filter_clean_snps(

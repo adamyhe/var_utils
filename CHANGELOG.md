@@ -9,6 +9,9 @@
 - `match_allele_frequency`: bin sizes that don't divide 1 evenly (e.g. 0.03) silently left high-frequency target SNPs unmatched. Targets with a missing or out-of-range `ref_freq` now raise an error instead of being skipped.
 - `cleanup_snps`: the sequence window is now centered on the SNP. It was one base to the left, and odd window sizes rejected every SNP.
 - `ld_fetch`: an rsID unknown to Ensembl no longer aborts the whole run; it is skipped with a warning. Rate-limit (429) and server errors are retried with backoff.
+- `ld_fetch`: a request that still fails after retries no longer aborts the run and discards every result. The rsID is logged and listed in `<output>.failed.txt` (or `--failed`); everything else is written, and the command exits with status 1.
+- `ld_fetch`: an unknown `--pop` used to give an empty output with one warning per rsID. It is now rejected before any LD request, with the list of valid populations. `--metric` only accepts `d_prime` or `r2`.
+- `cleanup_snps`: a SNP on a chromosome missing from the FASTA crashed the run. These SNPs are now dropped with a warning; if no SNP's chromosome is in the FASTA (e.g. `chr1` vs `1`), it raises an error up front.
 
 ### Changed
 - `match_allele_frequency` bins by **minor allele frequency** by default. Use `--match_on ref_freq` for the old behavior; with the same `--random_seed` it reproduces old samples exactly.
