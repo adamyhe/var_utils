@@ -41,6 +41,39 @@ def test_minus_strand_alleles_are_complemented(make_row):
     assert (row.alt, row.alt_freq, row.ref_freq) == ("G", 0.1, 0.9)
 
 
+def test_minus_strand_flag_with_plus_strand_alleles(make_row):
+    """Regression: some snp151 records (e.g. rs72704277) say strand '-' but list
+    frequency alleles on the + strand, so refNCBI matches neither complemented
+    allele. Previously the wrong allele was called alt with the other allele's
+    frequency."""
+    out = parse(
+        [
+            make_row(
+                "rs1", strand="-", ref="A", alleles="A,G,", freqs="0.978834,0.021166,"
+            )
+        ]
+    )
+    row = out.iloc[0]
+    assert (row.alt, row.alt_freq, row.ref_freq) == ("G", 0.021166, 0.978834)
+
+
+def test_plus_strand_flag_with_minus_strand_alleles(make_row):
+    # e.g. rs4956949: strand '+', ref G, frequency alleles C,T (= G,A on +)
+    out = parse([make_row("rs1", ref="G", alleles="C,T,", freqs="0.319289,0.680711,")])
+    row = out.iloc[0]
+    assert (row.alt, row.alt_freq, row.ref_freq) == ("A", 0.680711, 0.319289)
+
+
+def test_ref_matching_neither_orientation_is_dropped(make_row):
+    out = parse(
+        [
+            make_row("rs1", ref="A", alleles="C,G,", freqs="0.6,0.4,"),
+            make_row("rs2", ref="A", alleles="A,G,", freqs="0.6,0.4,"),
+        ]
+    )
+    assert out["rsid"].tolist() == ["rs2"]
+
+
 def test_filters_non_single_non_autosomal_and_non_biallelic(make_row):
     out = parse(
         [

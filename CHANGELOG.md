@@ -4,6 +4,7 @@
 
 ### Fixed
 - **`lookup_dbsnp` dropped SNPs and mismatched allele frequencies.** Rows at the end of the dbSNP file, typically all of chr8 and chr9, were silently dropped. Most of the SNPs it did return carried another SNP's `ref_freq`/`alt_freq`. The cause was a pandas index misalignment after non-SNV rows were filtered out. The old `preprocess/preprocess_snp151.py` script had the same bug. **Regenerate any outputs made with v0.2.x**, plus anything downstream of them (e.g. `match_allele_frequency` results).
+- `lookup_dbsnp`/`preprocess_snp151`: some snp151 records list their frequency alleles on the opposite strand from the strand column (e.g. rs72704277), so `refNCBI` matched neither allele. The wrong allele was called `alt` and given the other allele's frequency. The opposite orientation is now tried; rows where `refNCBI` matches neither orientation are dropped. Strand-ambiguous (A/T, C/G) SNPs can't be detected this way. This affected about 0.1% of SNPs in real data.
 - `match_allele_frequency`: bin sizes that don't divide 1 evenly (e.g. 0.03) silently left high-frequency target SNPs unmatched. Targets with a missing or out-of-range `ref_freq` now raise an error instead of being skipped.
 - `cleanup_snps`: the sequence window is now centered on the SNP. It was one base to the left, and odd window sizes rejected every SNP.
 - `ld_fetch`: an rsID unknown to Ensembl no longer aborts the whole run; it is skipped with a warning. Rate-limit (429) and server errors are retried with backoff.

@@ -99,6 +99,9 @@ def parse_snp151(df: pd.DataFrame) -> pd.DataFrame:
     Keeps rows on autosomes with ``class == "single"``, orients the alleles to
     the reference (+) strand, assigns ``alt`` as the allele that does not match
     ``refNCBI``, and keeps only rows whose two allele frequencies sum to 1.
+    If ``refNCBI`` matches neither allele, the opposite strand orientation is
+    tried (some records list frequency alleles on the other strand); rows
+    where it matches neither orientation are dropped.
 
     Returns a frame with columns ``OUTPUT_COLUMNS`` and a fresh RangeIndex.
     """
@@ -114,13 +117,25 @@ def parse_snp151(df: pd.DataFrame) -> pd.DataFrame:
         raise ValueError(f"Invalid strand: {strand[bad].iloc[0]}")
     plus = strand == "+"
 
-    a0, a1 = _split_two(df[ALLELES])
+    raw0, raw1 = _split_two(df[ALLELES])
     f0, f1 = _split_two(df[ALLELE_FREQS])
-    # Orient alleles to the + strand
-    a0 = a0.where(plus, a0.map(COMPLEMENT))
-    a1 = a1.where(plus, a1.map(COMPLEMENT))
-
     ref = df[REF_NCBI]
+
+    # Orient alleles to the + strand. For some records the frequency alleles
+    # are on the opposite strand from what the strand column says, so refNCBI
+    # matches neither allele. For those, use the opposite orientation; rows
+    # where refNCBI matches neither orientation are dropped.
+    comp0, comp1 = raw0.map(COMPLEMENT), raw1.map(COMPLEMENT)
+    a0, a1 = raw0.where(plus, comp0), raw1.where(plus, comp1)
+    flip0, flip1 = comp0.where(plus, raw0), comp1.where(plus, raw1)
+
+    def contains_ref(x0, x1):
+        return ((ref == x0) | (ref == x1)).fillna(False).astype(bool)
+
+    flip = ~contains_ref(a0, a1) & contains_ref(flip0, flip1)
+    a0, a1 = a0.where(~flip, flip0), a1.where(~flip, flip1)
+    ref_found = contains_ref(a0, a1)
+
     first_is_alt = (ref != a0).fillna(True).astype(bool)
 
     out = pd.DataFrame(
@@ -136,7 +151,7 @@ def parse_snp151(df: pd.DataFrame) -> pd.DataFrame:
         }
     )
     is_biallelic = np.isclose(out["ref_freq"] + out["alt_freq"], 1.0, atol=1e-4, rtol=0)
-    out = out[is_biallelic].dropna()
+    out = out[is_biallelic & ref_found].dropna()
     out["alt"] = out["alt"].astype(object)
     return out.reset_index(drop=True)
 
