@@ -75,6 +75,15 @@ preprocess_snp151 -h
 preprocess_snp151 --dbsnp snp151.txt.gz --output snp151.wfreqs.biallelic.tsv.gz [--verbose]
 ```
 
+## preprocess_dbsnp_vcf
+
+The VCF counterpart of `preprocess_snp151`: converts a full NCBI dbSNP VCF (UCSC chromosome names) into a genome-wide table of biallelic autosomal SNPs, with frequencies from one `INFO/FREQ` study, using the same rules as `lookup_dbsnp --vcf`. Use the same `--freq_source` and `--biallelic_tolerance` for both, so targets and background are selected and annotated identically. A b156/b157 VCF takes roughly 30-40 minutes with the default `1000Genomes` source (longer for studies covering more variants, e.g. `dbGaP_PopFreq`). Requires `gzip` (or `pigz`), `grep` and `awk` on your PATH.
+
+```bash
+preprocess_dbsnp_vcf -h
+preprocess_dbsnp_vcf --vcf dbsnp_UCSCchr.vcf.gz --output dbsnp_b157.1000Genomes.biallelic.tsv.gz [--freq_source 1000Genomes --biallelic_tolerance 0.001 --verbose]
+```
+
 ## Development
 
 ```bash

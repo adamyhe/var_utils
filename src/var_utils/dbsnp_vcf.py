@@ -18,6 +18,7 @@ because snp151's frequencies mostly come from 1000 Genomes phase 3.
 
 import csv
 import io
+import math
 import os
 import re
 import sqlite3
@@ -25,7 +26,6 @@ import subprocess
 import tempfile
 from collections.abc import Iterable
 
-import numpy as np
 import pandas as pd
 
 from var_utils.dbsnp import AUTOSOME_PATTERN, OUTPUT_COLUMNS, empty_output, zgrep_words
@@ -85,6 +85,27 @@ def read_vcf_records(source) -> pd.DataFrame:
     return df.rename(columns=VCF_COLUMNS)
 
 
+def read_vcf_records_chunked(source, chunksize: int):
+    """Iterate over VCF data lines from ``source`` in DataFrames of ``chunksize``
+    records (same columns as ``read_vcf_records``). ``source`` must not contain
+    header lines, e.g. a pre-filtered stream.
+    """
+    try:
+        reader = pd.read_csv(
+            source,
+            sep="\t",
+            header=None,
+            usecols=list(VCF_COLUMNS),
+            dtype={c: str for c in VCF_COLUMNS if c != 1},
+            quoting=csv.QUOTE_NONE,
+            chunksize=chunksize,
+        )
+        for chunk in reader:
+            yield chunk.rename(columns=VCF_COLUMNS)
+    except pd.errors.EmptyDataError:
+        return
+
+
 def frequencies(info: str, source: str) -> list[float] | None:
     """The ``source`` study's allele frequencies from an INFO string, or None.
 
@@ -97,34 +118,46 @@ def frequencies(info: str, source: str) -> list[float] | None:
     for entry in m.group(1).split("|"):
         if entry.startswith(prefix):
             return [
-                float(v) if v not in (".", "") else np.nan
+                float(v) if v not in (".", "") else _NAN
                 for v in entry[len(prefix) :].split(",")
             ]
     return None
 
 
+_NAN = float("nan")
+_AUTOSOME = re.compile(AUTOSOME_PATTERN)
+
+
 def _parse_record(chrom, ref, alt, info, source, tolerance):
-    """Return (reason, alt, alt_freq, ref_freq) for one record."""
+    """Return (reason, alt, alt_freq, ref_freq) for one record.
+
+    Plain Python rather than numpy: this runs once per record (~10^8 for a
+    full VCF in preprocess_dbsnp_vcf), and numpy is slow on 2-4 element arrays.
+    """
     vc = _VC.search(info)
     alleles = [ref, *alt.split(",")]
     if (vc and vc.group(1) != "SNV") or not all(
         len(a) == 1 and a in _BASES for a in alleles
     ):
-        return "not_snv", None, np.nan, np.nan
-    if not re.match(AUTOSOME_PATTERN, chrom):
-        return "not_autosomal", None, np.nan, np.nan
+        return "not_snv", None, _NAN, _NAN
+    if not _AUTOSOME.match(chrom):
+        return "not_autosomal", None, _NAN, _NAN
     freqs = frequencies(info, source)
     if freqs is None:
-        return "no_frequencies", None, np.nan, np.nan
-    freqs = (freqs + [np.nan] * len(alleles))[: len(alleles)]
-    f = np.nan_to_num(np.array(freqs, dtype=float), nan=-np.inf)
-    top = sorted(np.argsort(-f, kind="stable")[:2])
-    if len(top) < 2 or not np.isclose(f[top].sum(), 1.0, atol=tolerance, rtol=0):
-        return "not_biallelic", None, np.nan, np.nan
-    if 0 not in top:  # REF is allele 0
-        return "ref_not_in_alleles", None, np.nan, np.nan
-    alt_i = top[1]
-    return None, alleles[alt_i], float(f[alt_i]), float(f[0])
+        return "no_frequencies", None, _NAN, _NAN
+    n = len(alleles)
+    # One value per allele; missing (NaN or absent) values rank lowest
+    f = [-math.inf if math.isnan(v) else v for v in freqs[:n]]
+    f += [-math.inf] * (n - len(f))
+    # The two most frequent alleles; ties go to the allele listed first
+    first = max(range(n), key=f.__getitem__)
+    second = max((i for i in range(n) if i != first), key=f.__getitem__)
+    if not abs(f[first] + f[second] - 1.0) <= tolerance:
+        return "not_biallelic", None, _NAN, _NAN
+    if 0 not in (first, second):  # REF is allele 0
+        return "ref_not_in_alleles", None, _NAN, _NAN
+    alt_i = second if first == 0 else first
+    return None, alleles[alt_i], f[alt_i], f[0]
 
 
 def parse_dbsnp_vcf(

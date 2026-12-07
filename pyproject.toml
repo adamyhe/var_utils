@@ -22,6 +22,7 @@ lookup_dbsnp = "var_utils.lookup_dbsnp:main"
 cleanup_snps = "var_utils.cleanup_snps:main"
 match_allele_frequency = "var_utils.match_allele_frequency:main"
 preprocess_snp151 = "var_utils.preprocess_snp151:main"
+preprocess_dbsnp_vcf = "var_utils.preprocess_dbsnp_vcf:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
