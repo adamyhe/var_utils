@@ -3,15 +3,31 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "var_utils"
+name = "variant-utils"
 version = "0.3.0"
 description = "A collection of small command line tools for handling genetic variants."
 readme = "README.md"
 authors = [{ name = "Adam He", email = "adamyhe@gmail.com" }]
 license = { file = "LICENSE" }
-urls = { homepage = "https://github.com/adamyhe/var_utils" }
 requires-python = ">= 3.10"
 dependencies = ["numpy", "pandas", "tqdm", "requests", "pyfastx"]
+keywords = ["bioinformatics", "genomics", "SNP", "dbSNP", "linkage disequilibrium"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+
+[project.urls]
+Homepage = "https://github.com/adamyhe/var_utils"
+Issues = "https://github.com/adamyhe/var_utils/issues"
+Changelog = "https://github.com/adamyhe/var_utils/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]

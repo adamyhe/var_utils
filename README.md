@@ -5,9 +5,11 @@ A collection of small command line tools for handling genetic variants.
 ## Installation
 
 ```bash
-pip install git+https://github.com/adamyhe/var_utils.git            # latest
-pip install git+https://github.com/adamyhe/var_utils.git@v0.3.0     # a specific release
+pip install variant-utils                                     # latest release, from PyPI
+pip install git+https://github.com/adamyhe/var_utils.git      # development version
 ```
+
+The package installs as `variant-utils` but is imported as `var_utils`; the command names below are unchanged.
 
 ## ld_fetch
 
@@ -97,3 +99,9 @@ pip install -e '.[dev]'
 pytest                      # run tests
 ruff check . && ruff format .   # lint and format
 ```
+
+### Releasing
+
+1. Bump `version` in `pyproject.toml` and add a section to `CHANGELOG.md`.
+2. Optionally, run the **Publish** workflow by hand from the Actions tab to upload to [TestPyPI](https://test.pypi.org/project/variant-utils/) and check the result.
+3. Publish a GitHub release with tag `vX.Y.Z` matching the version. The **Publish** workflow runs CI, builds and checks the package, and uploads it to PyPI.
