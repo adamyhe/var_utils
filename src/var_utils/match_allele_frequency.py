@@ -6,14 +6,13 @@ Tool to sample a background variant set to match the allele frequency distributi
 of a target set of SNPs.
 """
 
-import argparse
 import logging
 
 import numpy as np
 import pandas as pd
 import tqdm
 
-from var_utils._utils import setup_logging
+from var_utils._utils import cli_parser, setup_logging
 
 logger = logging.getLogger(__name__)
 
@@ -110,13 +109,10 @@ def match_allele_frequency(
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter
-    )
+    parser = cli_parser(__doc__)
     parser.add_argument(
         "-t",
         "--df_target",
-        type=str,
         required=True,
         help="Tab separated file with target SNPs to match "
         "(must have column 'ref_freq').",
@@ -124,7 +120,6 @@ def main(argv=None):
     parser.add_argument(
         "-b",
         "--df_background",
-        type=str,
         required=True,
         help="Tab separated file with background SNPs that will be sampled "
         "(must have column 'ref_freq').",
@@ -132,7 +127,6 @@ def main(argv=None):
     parser.add_argument(
         "-o",
         "--output",
-        type=str,
         required=True,
         help="Output file path to save matched SNPs.",
     )
@@ -164,9 +158,6 @@ def main(argv=None):
         type=int,
         default=None,
         help="Seed for random number generator.",
-    )
-    parser.add_argument(
-        "-v", "--verbose", action="store_true", help="Whether to print progress bar."
     )
     args = parser.parse_args(argv)
     setup_logging(args.verbose)

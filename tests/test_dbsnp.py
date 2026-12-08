@@ -1,4 +1,6 @@
-import io
+"""Tests for the code shared by the dbSNP formats (var_utils.dbsnp)."""
+
+import math
 
 import pandas as pd
 import pytest
@@ -6,178 +8,104 @@ import pytest
 from var_utils import dbsnp
 
 
-def parse(lines):
-    return dbsnp.parse_snp151(dbsnp.read_snp151(io.StringIO("\n".join(lines) + "\n")))
+def test_parse_frequencies():
+    f = dbsnp.parse_frequencies("0.7,.,0.3,")
+    assert f[0] == 0.7 and math.isnan(f[1]) and f[2] == 0.3 and len(f) == 3
+    assert math.isnan(dbsnp.parse_frequencies("")[0])
 
 
-def test_plus_strand_alt_is_second_allele(make_row):
-    out = parse([make_row("rs1", ref="A", alleles="A,G,", freqs="0.7,0.3,")])
-    assert out.to_dict("records") == [
-        {
-            "chrom": "chr1",
-            "pos": 100,
-            "rsid": "rs1",
-            "ref": "A",
-            "strand": "+",
-            "alt": "G",
-            "alt_freq": 0.3,
-            "ref_freq": 0.7,
-        }
+@pytest.mark.parametrize(
+    "freqs, n, expected",
+    [
+        ([0.7, 0.3], 2, (0, 1)),
+        ([0.3, 0.7], 2, (0, 1)),  # returned in listed order
+        ([0.0002, 0.3, 0.6998], 3, (1, 2)),  # trace allele listed first
+        ([0.5, 0.3, 0.2], 3, None),  # truly multiallelic
+        ([1.0], 1, None),  # monomorphic
+        ([0.7], 2, None),  # missing frequency
+        ([0.7, math.nan], 2, None),
+        ([0.5, 0.5, 0.0], 3, (0, 1)),
+        ([0.0, 0.5, 0.5], 3, (1, 2)),
+        ([0.7, 0.3, 0.9], 2, (0, 1)),  # extra values ignored
+    ],
+)
+def test_top_two(freqs, n, expected):
+    assert dbsnp.top_two(freqs, n, 1e-3) == expected
+
+
+def test_top_two_tolerance():
+    assert dbsnp.top_two([0.6, 0.3999, 0.0001], 3, 1e-4) == (0, 1)
+    assert dbsnp.top_two([0.6, 0.3998, 0.0002], 3, 1e-4) is None
+    assert dbsnp.top_two([0.6, 0.3998, 0.0002], 3, 1e-3) == (0, 1)
+
+
+def test_top_two_ties_go_to_first_listed():
+    assert dbsnp.top_two([0.4, 0.4, 0.4], 3, 0.5) == (0, 1)
+
+
+def test_build_output_keeps_rows_aligned():
+    parsed = [
+        dbsnp.dropped("not_snv"),
+        (None, "G", 0.4, 0.6),
+        (None, "T", 0.75, 0.25),
     ]
-
-
-def test_plus_strand_alt_is_first_allele(make_row):
-    out = parse([make_row("rs1", ref="G", alleles="A,G,", freqs="0.2,0.8,")])
-    row = out.iloc[0]
-    assert (row.alt, row.alt_freq, row.ref_freq) == ("A", 0.2, 0.8)
-
-
-def test_minus_strand_alleles_are_complemented(make_row):
-    # Alleles listed on the - strand: T,C -> A,G on the + strand
-    out = parse(
-        [make_row("rs1", strand="-", ref="A", alleles="T,C,", freqs="0.9,0.1,")]
+    # A non-default index must not misalign columns (pandas aligns Series)
+    chrom = pd.Series(["chr1", "chr2", "chr3"], index=[10, 11, 12])
+    out, reason = dbsnp.build_output(
+        parsed,
+        chrom.index,
+        chrom=chrom,
+        pos=[1, 2, 3],
+        rsid=["rs1", "rs2", "rs3"],
+        ref=["A", "A", "C"],
+        strand="+",
     )
-    row = out.iloc[0]
-    assert (row.alt, row.alt_freq, row.ref_freq) == ("G", 0.1, 0.9)
+    assert out.to_dict("list") == {
+        "chrom": ["chr2", "chr3"],
+        "pos": [2, 3],
+        "rsid": ["rs2", "rs3"],
+        "ref": ["A", "C"],
+        "strand": ["+", "+"],
+        "alt": ["G", "T"],
+        "alt_freq": [0.4, 0.75],
+        "ref_freq": [0.6, 0.25],
+    }
+    assert reason.index.tolist() == [10, 11, 12]
+    assert reason.tolist() == ["not_snv", pd.NA, pd.NA]
 
 
-def test_minus_strand_flag_with_plus_strand_alleles(make_row):
-    """Regression: some snp151 records (e.g. rs72704277) say strand '-' but list
-    frequency alleles on the + strand, so refNCBI matches neither complemented
-    allele. Previously the wrong allele was called alt with the other allele's
-    frequency."""
-    out = parse(
-        [
-            make_row(
-                "rs1", strand="-", ref="A", alleles="A,G,", freqs="0.978834,0.021166,"
-            )
-        ]
+def test_build_output_nothing_kept():
+    out, reason = dbsnp.build_output(
+        [dbsnp.dropped("not_snv")],
+        [0],
+        chrom=["chr1"],
+        pos=[1],
+        rsid=["rs1"],
+        ref=["A"],
+        strand="+",
     )
-    row = out.iloc[0]
-    assert (row.alt, row.alt_freq, row.ref_freq) == ("G", 0.021166, 0.978834)
+    assert out.empty and list(out.columns) == dbsnp.OUTPUT_COLUMNS
+    assert reason.tolist() == ["not_snv"]
 
 
-def test_plus_strand_flag_with_minus_strand_alleles(make_row):
-    # e.g. rs4956949: strand '+', ref G, frequency alleles C,T (= G,A on +)
-    out = parse([make_row("rs1", ref="G", alleles="C,T,", freqs="0.319289,0.680711,")])
-    row = out.iloc[0]
-    assert (row.alt, row.alt_freq, row.ref_freq) == ("A", 0.680711, 0.319289)
+def test_pipeline():
+    with dbsnp.pipeline(["printf", "b\\na\\nb\\n"], ["sort", "-u"]) as stream:
+        assert stream.read() == b"a\nb\n"
 
 
-def test_ref_matching_neither_orientation_is_dropped(make_row):
-    out = parse(
-        [
-            make_row("rs1", ref="A", alleles="C,G,", freqs="0.6,0.4,"),
-            make_row("rs2", ref="A", alleles="A,G,", freqs="0.6,0.4,"),
-        ]
-    )
-    assert out["rsid"].tolist() == ["rs2"]
+def test_pipeline_grep_without_matches_is_ok():
+    with dbsnp.pipeline(["printf", "a\\n"], ["grep", "zzz"]) as stream:
+        assert stream.read() == b""
 
 
-def test_filters_non_single_non_autosomal_and_non_biallelic(make_row):
-    out = parse(
-        [
-            make_row("rs1"),
-            make_row("rs2", cls="deletion"),
-            make_row("rs3", chrom="chrX"),
-            make_row("rs4", chrom="chr1_KI270706v1_random"),
-            make_row("rs5", alleles="A,G,T,", freqs="0.5,0.3,0.2,"),
-            make_row("rs6", alleles="", freqs="", freq_count=0),
-        ]
-    )
-    assert out["rsid"].tolist() == ["rs1"]
+def test_pipeline_raises_on_failure(tmp_path):
+    with pytest.raises(RuntimeError, match="gzip failed"):
+        with dbsnp.pipeline(["gzip", "-dc", str(tmp_path / "missing.gz")]) as stream:
+            stream.read()
 
 
-def test_frequencies_align_after_filtering(make_row):
-    """Regression: frequencies must stay with their row when earlier rows are
-    dropped (previously misaligned by index and silently dropped)."""
-    out = parse(
-        [
-            make_row("rs0", cls="deletion"),
-            make_row("rs1", ref="A", alleles="A,G,", freqs="0.6,0.4,"),
-            make_row("rs2", ref="C", alleles="C,T,", freqs="0.25,0.75,"),
-        ]
-    )
-    assert out["rsid"].tolist() == ["rs1", "rs2"]
-    assert out["ref_freq"].tolist() == [0.6, 0.25]
-    assert out["alt_freq"].tolist() == [0.4, 0.75]
-    assert out.index.tolist() == [0, 1]
-
-
-def test_invalid_strand_raises(make_row):
-    with pytest.raises(ValueError, match="Invalid strand"):
-        parse([make_row("rs1", strand="?")])
-
-
-def test_empty_input():
-    out = dbsnp.parse_snp151(dbsnp.read_snp151(io.StringIO("")))
-    assert out.empty
-    assert list(out.columns) == dbsnp.OUTPUT_COLUMNS
-
-
-def test_grep_rsids_exact_match(make_row, write_snp151, tmp_path):
-    path = write_snp151([make_row("rs1"), make_row("rs12"), make_row("rs2")])
-    df = dbsnp.grep_rsids(["rs1", "", "rs2", "rs1"], path, tmp_dir=tmp_path)
-    assert sorted(df[dbsnp.NAME]) == ["rs1", "rs2"]
-    assert not list(tmp_path.glob("var_utils_rsids_*"))  # temp file cleaned up
-
-
-def test_grep_rsids_no_matches(make_row, write_snp151):
-    path = write_snp151([make_row("rs1")])
-    assert dbsnp.grep_rsids(["rs999"], path).empty
-    assert isinstance(dbsnp.grep_rsids([], path), pd.DataFrame)
-
-
-def test_drop_reasons(make_row):
-    lines = [
-        make_row("rs1"),
-        make_row("rs2", cls="deletion"),
-        make_row("rs3", chrom="chrX"),
-        make_row("rs4", exceptions="RefAlleleMismatch"),
-        make_row("rs5", alleles="", freqs="", freq_count=0),
-        make_row("rs6", alleles="A,G,T,", freqs="0.5,0.3,0.2,"),
-        make_row("rs7", ref="A", alleles="C,G,", freqs="0.6,0.4,"),
-    ]
-    raw = dbsnp.read_snp151(io.StringIO("\n".join(lines) + "\n"))
-    out, reason = dbsnp.parse_snp151_with_reasons(raw)
-    assert out["rsid"].tolist() == ["rs1"]
-    assert reason.tolist() == [pd.NA, *dbsnp.DROP_REASONS]
-
-
-def test_trace_third_allele_is_biallelic(make_row):
-    """A third allele rarer than 1e-4 doesn't make a SNP multiallelic, even if
-    it is listed first (e.g. rs9657966: C,G,T 0.981388,0.018563,0.000049)."""
-    out = parse(
-        [
-            make_row(
-                "rs1", ref="G", alleles="C,G,T,", freqs="0.981388,0.018563,0.000049,"
-            ),
-            make_row("rs2", ref="G", alleles="T,C,G,", freqs="0.00005,0.3,0.69995,"),
-        ]
-    )
-    assert out["rsid"].tolist() == ["rs1", "rs2"]
-    assert out["alt"].tolist() == ["C", "C"]
-    assert out["alt_freq"].tolist() == [0.981388, 0.3]
-    assert out["ref_freq"].tolist() == [0.018563, 0.69995]
-
-
-def test_summarize_dropped(make_row):
-    lines = [
-        make_row("rs1"),
-        # rs2 is on an alt contig and, on the autosome, has no frequencies:
-        # report the row that got further
-        make_row("rs2", chrom="chr5_KI270793v1_alt"),
-        make_row("rs2", alleles="", freqs="", freq_count=0),
-        # rs3 has one good row and one dropped row: not reported as dropped
-        make_row("rs3", pos=1),
-        make_row("rs3", chrom="chrX"),
-        make_row("rs4", cls="deletion"),
-    ]
-    raw = dbsnp.read_snp151(io.StringIO("\n".join(lines) + "\n"))
-    _, reason = dbsnp.parse_snp151_with_reasons(raw)
-    dropped = dbsnp.summarize_dropped(["rs1", "rs2", "rs3", "rs4", "rs9"], raw, reason)
-    assert dropped.to_dict("records") == [
-        {"rsid": "rs2", "reason": "no_frequencies"},
-        {"rsid": "rs4", "reason": "not_snv"},
-        {"rsid": "rs9", "reason": dbsnp.NOT_IN_DBSNP},
-    ]
+def test_pipeline_kills_commands_if_block_raises():
+    with pytest.raises(KeyError):
+        with dbsnp.pipeline(["yes"], ["cat"]) as stream:
+            stream.read(10)
+            raise KeyError("stop")
