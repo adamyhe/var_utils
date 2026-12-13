@@ -1,5 +1,6 @@
 import io
 import shutil
+import sqlite3
 
 import pandas as pd
 import pytest
@@ -138,6 +139,22 @@ def test_rsidx_positions(make_vcf_row, write_rsidx):
     lines = [make_vcf_row("rs1", pos=10), make_vcf_row("rs1", chrom="chr1_alt", pos=5)]
     pos = dbsnp_vcf.rsidx_positions(["rs1", "rs2", "bad"], write_rsidx(lines))
     assert pos.to_dict("records") == [{"rsid": "rs1", "chrom": "chr1", "pos": 10}]
+
+
+def test_rsidx_query_uses_primary_key(make_vcf_row, write_rsidx):
+    # rsid_to_coord must be searched by rsID, not scanned: a scan reads the whole
+    # index (tens of GB for a full dbSNP build) however few rsIDs are requested.
+    lines = [make_vcf_row(f"rs{i}", pos=i + 1) for i in range(1000)]
+    conn = sqlite3.connect(write_rsidx(lines))
+    try:
+        conn.execute("CREATE TEMP TABLE query (rsid INTEGER PRIMARY KEY)")
+        conn.executemany("INSERT INTO query VALUES (?)", [(1,), (500,)])
+        explain = conn.execute(f"EXPLAIN QUERY PLAN {dbsnp_vcf.RSIDX_QUERY}")
+        plan = [row[-1] for row in explain]
+    finally:
+        conn.close()
+    assert any(s.startswith("SEARCH r USING INTEGER PRIMARY KEY") for s in plan), plan
+    assert not any(s.startswith("SCAN r") for s in plan), plan
 
 
 @requires_htslib
