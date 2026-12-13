@@ -221,6 +221,15 @@ def grep_vcf_rsids(rsids: Iterable[str], vcf_path: str, tmp_dir=None):
     return _exact(records, rsids)
 
 
+# The query table drives the join, so each requested rsID is one primary-key lookup in
+# rsid_to_coord. With a plain JOIN, SQLite (no table statistics) scans rsid_to_coord
+# instead: the whole index, ~26 GB for dbSNP 157, for any number of rsIDs.
+RSIDX_QUERY = (
+    "SELECT r.rsid, r.chrom, r.coord FROM query q "
+    "CROSS JOIN rsid_to_coord r ON r.rsid = q.rsid"
+)
+
+
 def rsidx_positions(rsids: Iterable[str], index_path: str) -> pd.DataFrame:
     """Look up ``rsids`` in an rsidx SQLite index.
 
@@ -232,10 +241,7 @@ def rsidx_positions(rsids: Iterable[str], index_path: str) -> pd.DataFrame:
     try:
         conn.execute("CREATE TEMP TABLE query (rsid INTEGER PRIMARY KEY)")
         conn.executemany("INSERT INTO query VALUES (?)", ((n,) for n in nums))
-        rows = conn.execute(
-            "SELECT r.rsid, r.chrom, r.coord FROM rsid_to_coord r "
-            "JOIN query USING (rsid)"
-        ).fetchall()
+        rows = conn.execute(RSIDX_QUERY).fetchall()
     finally:
         conn.close()
     return pd.DataFrame(

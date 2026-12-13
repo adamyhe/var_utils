@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "variant-utils"
-version = "0.3.0"
+version = "0.3.1"
 description = "A collection of small command line tools for handling genetic variants."
 readme = "README.md"
 authors = [{ name = "Adam He", email = "adamyhe@gmail.com" }]

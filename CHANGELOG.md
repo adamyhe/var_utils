@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.3.1
 
 ### Added
 - `lookup_dbsnp --vcf`: look up rsIDs in an NCBI dbSNP VCF (e.g. b156/b157, with UCSC chromosome names) instead of the UCSC snp151 table. Frequencies come from one `INFO/FREQ` study (`--freq_source`, default `1000Genomes`). With `--index`, records are fetched through an rsidx index and `tabix` instead of scanning the whole VCF. Output columns, filters and `--dropped` reasons match snp151 mode; `--biallelic_tolerance` sets how much frequency other alleles may have (default 0.001, looser than snp151 mode's 1e-4 because large studies report rare third alleles).
@@ -11,6 +11,7 @@
 - `preprocess_snp151` uses `pigz` when it is installed.
 
 ### Fixed
+- **`lookup_dbsnp --index` read the whole rsidx index.** The rsID lookup joined the index table to the requested rsIDs in an order that made SQLite scan every row of the index (~26 GB for dbSNP 157) rather than look each rsID up by its key, so a lookup of even a few rsIDs could run for a very long time. The requested rsIDs now drive the join, and each is one indexed lookup: 3,227 rsIDs against dbSNP 157 take about 5 seconds. Output is unchanged.
 - snp151 rows listing more frequency values than alleles could, depending on other rows in the same chunk, have an extra value picked as an allele (output with `alt` missing). Only the row's own alleles are now considered. Real snp151 rows always have matching counts, so real outputs are unaffected.
 
 ## v0.3.0
